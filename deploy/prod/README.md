@@ -45,10 +45,12 @@ echo 'vm.swappiness=10' > /etc/sysctl.d/99-swap.conf && sysctl --system
 ```bash
 git clone --depth 1 -b main https://github.com/dandi-swm/dandi-backend.git /opt/nyummy-src
 mkdir -p /opt/nyummy/certbot/conf /opt/nyummy/certbot/www
-cp -r /opt/nyummy-src/deploy/prod/{compose.yml,nginx,scripts} /opt/nyummy/
+cp -r /opt/nyummy-src/deploy/prod/{compose.yml,nginx,scripts,cron} /opt/nyummy/
 chmod +x /opt/nyummy/scripts/*.sh
-cp /opt/nyummy-src/deploy/prod/cron/nyummy /etc/cron.d/nyummy && chmod 644 /etc/cron.d/nyummy
 ```
+
+cron은 여기서 켜지 않는다. 전환 전(리허설)에 켜면 운영 데이터 사본을 대상으로 실제 푸시가 나가 사용자에게 중복으로 간다.
+전환 때 옛 Jenkins 배치를 끈 직후 켠다(아래 "5. 전환 때 cron 켜기").
 
 비밀값은 직접 넣는다. 키 목록은 `.env.prod.example`과 같다.
 
@@ -94,7 +96,7 @@ docker compose exec -T nginx nginx -s reload
 
 **B. 전환 때 HTTP-01로 발급** — DNS를 바꾼 직후 위 `--webroot` 명령으로 받는다. 그동안 nginx는 80만 열린 상태라 HTTPS가 1~2분 끊긴다.
 
-갱신은 `cron/nyummy`가 하루 두 번 확인한다(`journalctl -t nyummy-certbot`).
+갱신은 `cron/nyummy`가 하루 두 번 확인한다(`journalctl -t nyummy-certbot`). cron을 켜기 전에는 갱신도 돌지 않는다(첫 인증서는 90일 유효).
 
 ## 3. 배포
 
@@ -130,4 +132,13 @@ aws ssm start-session --target i-02ee7a298285249f2 \
   --document-name AWS-StartPortForwardingSession --parameters portNumber=18080,localPortNumber=18080
 # 다 쓰면 서버에서
 docker compose --profile admin stop admin
+```
+
+## 5. 전환 때 cron 켜기
+
+옛 Jenkins 배치 잡 5개를 끈 직후에 켠다. 둘이 겹치면 리마인더·리텐션 푸시가 두 번 나간다.
+
+```bash
+cp /opt/nyummy/cron/nyummy /etc/cron.d/nyummy && chmod 644 /etc/cron.d/nyummy
+systemctl reload crond
 ```
