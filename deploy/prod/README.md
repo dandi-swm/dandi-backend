@@ -10,6 +10,7 @@ DB는 RDS `nyummy-prod-mysql`, 사진은 S3 + CloudFront, 배치는 서버 cron�
 | `scripts/deploy.sh` | 이미지 교체(Worker 멈춤 → API 교체·헬스 체크 → Worker 시작, 실패 시 직전 이미지로) |
 | `scripts/run-batch.sh` | cron이 부르는 내부 배치 호출, 실패 시 디스코드 알림 |
 | `cron/nyummy` | 배치 5개(KST)와 인증서 갱신 |
+| `certbot/dns-wait-hook.sh` | 첫 인증서(DNS-01)를 받을 때 가비아 TXT 레코드가 생길 때까지 기다리는 훅 |
 | `.env.prod.example` | 서버 `/opt/nyummy/.env.prod`에 넣을 키 목록 |
 
 접속은 SSH 없이 Session Manager로 한다(보안 그룹은 80·443만 연다).
@@ -70,17 +71,21 @@ nginx는 인증서가 있어야 뜬다. 아래 둘 중 하나로 처음 발급�
 
 **A. 전환 전에 DNS-01로 발급 (리허설에서 HTTPS까지 확인 가능)** — 가비아에 TXT 레코드를 넣어야 한다.
 
-certbot은 TXT 값을 보여 준 뒤 레코드가 생길 때까지 Enter를 기다린다. 가비아 작업이 오래 걸려도 끊기지 않게 tmux 안에서 실행한다.
+가비아는 사람이 손으로 넣으므로, certbot을 백그라운드로 띄우고 `certbot/dns-wait-hook.sh`가 레코드를 기다리게 한다.
+훅은 TXT 값을 `certbot/conf/acme-txt-value.txt`에 남기고, 가비아 네임서버에 값이 보이면(최대 48시간) 끝나 발급이 이어진다.
+대화형(`-it`, Enter 대기)으로 돌리면 세션이 끊기거나 Enter가 잘못 들어갈 때 검증이 실패하므로 쓰지 않는다.
 Let's Encrypt는 만료 안내 메일을 보내지 않으므로 메일 주소는 등록하지 않는다.
 
 ```bash
-tmux new -s cert
-docker run --rm -it -v /opt/nyummy/certbot/conf:/etc/letsencrypt certbot/certbot:v5.10.0 \
-  certonly --manual --preferred-challenges dns -d api.nyummy.co.kr \
-  --agree-tos --register-unsafely-without-email
-# 출력된 _acme-challenge.api 의 TXT 값을 가비아에 넣는다. 기다리는 동안 Ctrl+B, D 로 빠져나온다.
-# 다시 붙기: tmux attach -t cert  → 레코드가 보이면 Enter
-dig +short TXT _acme-challenge.api.nyummy.co.kr
+cp /opt/nyummy-src/deploy/prod/certbot/dns-wait-hook.sh /opt/nyummy/certbot/ && chmod 755 /opt/nyummy/certbot/dns-wait-hook.sh
+docker run -d --name certbot-dns \
+  -v /opt/nyummy/certbot/conf:/etc/letsencrypt \
+  -v /opt/nyummy/certbot/dns-wait-hook.sh:/hook.sh:ro \
+  certbot/certbot:v5.10.0 certonly --manual --preferred-challenges dns -d api.nyummy.co.kr \
+  --agree-tos --register-unsafely-without-email --non-interactive --manual-auth-hook /hook.sh
+cat /opt/nyummy/certbot/conf/acme-txt-value.txt   # 이 값을 가비아 _acme-challenge.api TXT로 넣는다
+docker logs -f certbot-dns                          # "Successfully received certificate"가 나오면 끝
+docker rm certbot-dns
 ```
 
 이렇게 받은 인증서는 자동 갱신이 안 된다. 전환 뒤 api DNS가 이 서버를 가리키면 HTTP-01로 다시 받아 갱신 방식을 바꾼다.
