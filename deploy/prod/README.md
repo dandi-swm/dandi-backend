@@ -10,6 +10,7 @@ DB는 RDS `nyummy-prod-mysql`, 사진은 S3 + CloudFront, 배치는 서버 cron�
 | `scripts/deploy.sh` | 이미지 교체(Worker 멈춤 → API 교체·헬스 체크 → Worker 시작, 실패 시 직전 이미지로) |
 | `scripts/run-batch.sh` | cron이 부르는 내부 배치 호출, 실패 시 디스코드 알림 |
 | `cron/nyummy` | 배치 5개(KST)와 인증서 갱신 |
+| `alloy/config.alloy` | MySQL·Valkey·호스트·컨테이너 지표를 Grafana Cloud로 보내는 Alloy 설정 |
 | `certbot/dns-wait-hook.sh` | 첫 인증서(DNS-01)를 받을 때 가비아 TXT 레코드가 생길 때까지 기다리는 훅 |
 | `.env.prod.example` | 서버 `/opt/nyummy/.env.prod`에 넣을 키 목록 |
 
@@ -46,7 +47,7 @@ echo 'vm.swappiness=10' > /etc/sysctl.d/99-swap.conf && sysctl --system
 ```bash
 git clone --depth 1 -b main https://github.com/dandi-swm/dandi-backend.git /opt/nyummy-src
 mkdir -p /opt/nyummy/certbot/conf /opt/nyummy/certbot/www
-cp -r /opt/nyummy-src/deploy/prod/{compose.yml,nginx,scripts,cron} /opt/nyummy/
+cp -r /opt/nyummy-src/deploy/prod/{compose.yml,nginx,scripts,cron,alloy} /opt/nyummy/
 chmod +x /opt/nyummy/scripts/*.sh
 ```
 
@@ -63,6 +64,24 @@ vi /opt/nyummy/.env.prod
 
 - `JWT_SECRET_KEY`·`JWT_ENCRYPTION_KEY`는 옛 운영과 같은 값이어야 한다. 다르면 전환 순간 모든 사용자가 로그아웃된다.
 - 여러 줄 값(`APPLE_PRIVATE_KEY` 등)은 옛 Secrets Manager에 저장된 형태 그대로 한 줄로 넣는다.
+- `GRAFANA_PROM_PASSWORD`는 옛 계정 SSM 파라미터 `/nyummy/prod/alloy/prometheus-password`의 값이다.
+
+Alloy가 MySQL 지표를 읽을 계정을 새 RDS에 만든다. 비밀번호는 서버에서 만들어 화면에 내지 않고 `.env.prod`에 바로 적는다.
+덤프·복원은 `nyummy`·`metabase` 스키마만 옮기므로 계정은 따라오지 않는다. 복원을 다시 해도 계정은 남는다.
+
+```bash
+cd /opt/nyummy
+env_value() { sed -n "s/^$1=//p" .env.prod | head -n 1 | sed -e "s/^'\(.*\)'$/\1/"; }
+EXPORTER_PW="$(openssl rand -hex 24)"
+MYSQL_PWD="$(env_value MYSQL_PASSWORD)" docker run --rm -i -e MYSQL_PWD mysql:8.4 \
+  mysql -h "$(env_value MYSQL_HOST)" -u dbadmin <<SQL
+CREATE USER IF NOT EXISTS 'mysqld_exporter'@'%' IDENTIFIED BY '$EXPORTER_PW' WITH MAX_USER_CONNECTIONS 3;
+ALTER USER 'mysqld_exporter'@'%' IDENTIFIED BY '$EXPORTER_PW';
+GRANT PROCESS, REPLICATION CLIENT, SELECT ON *.* TO 'mysqld_exporter'@'%';
+SQL
+sed -i '/^MYSQL_EXPORTER_PASSWORD=/d' .env.prod && echo "MYSQL_EXPORTER_PASSWORD='$EXPORTER_PW'" >> .env.prod
+unset EXPORTER_PW
+```
 
 ## 2. 처음 한 번: api 인증서
 
@@ -116,6 +135,17 @@ sudo /opt/nyummy/scripts/deploy.sh 602224368718.dkr.ecr.ap-northeast-2.amazonaws
   cd /opt/nyummy && docker compose up -d nginx && docker compose exec -T nginx nginx -t
   ```
 - 1단계에서는 API를 다시 만드는 수십 초 동안 요청이 끊긴다.
+- Alloy도 처음 한 번 띄운다. 배포(`deploy.sh`)는 api·worker만 바꾸므로 Alloy는 그대로 돈다.
+
+  ```bash
+  cd /opt/nyummy
+  docker run --rm -v "$PWD/alloy:/cfg" grafana/alloy:v1.20.1 fmt /cfg/config.alloy >/dev/null && echo "문법 OK"
+  docker compose up -d valkey alloy        # valkey는 루프백 6379를 열려고 다시 만들어진다
+  curl -s 127.0.0.1:12345/-/ready           # "Alloy is ready."
+  docker compose logs --tail 50 alloy | grep -i -E 'error|warn' || echo "오류 없음"
+  ```
+
+  설정을 바꾸면 파일을 고친 뒤 `docker compose restart alloy`로 다시 읽는다.
 
 ## 4. 운영
 

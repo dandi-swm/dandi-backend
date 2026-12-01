@@ -6,7 +6,7 @@
 #   .env.prod  : 컨테이너 환경 변수(비밀값 포함, 권한 600). .env.prod.example 참고.
 #
 # 메모리 상한은 운영 ECS 작업과 맞췄다(힙은 상한의 65%, JAVA_TOOL_OPTIONS).
-#   api 1536m + worker 1920m + valkey 256m + nginx 64m. 상한의 합이 4GB에 가깝지만
+#   api 1536m + worker 1920m + valkey 256m + nginx 64m + alloy 320m. 상한의 합이 4GB를 넘지만
 #   실사용은 api 약 0.9GB, worker 약 1.05GB라 평소 여유가 있고, 튈 때를 대비해 swap 2GB를 둔다.
 # API와 Worker를 나눠 두어 배포 때 Worker를 먼저 멈추면 API 두 개를 잠깐 겹쳐 띄울 메모리가 남는다(2단계 무중단 배포).
 name: nyummy
@@ -111,6 +111,9 @@ services:
     # 비밀번호는 앱과 같은 .env.prod의 REDIS_PASSWORD를 컨테이너 환경 변수로 받는다.
     env_file:
       - .env.prod
+    # host 네트워크인 alloy가 지표를 읽도록 루프백에만 연다(보안 그룹은 80·443만 열려 있다).
+    ports:
+      - "127.0.0.1:6379:6379"
     volumes:
       - valkey-data:/data
     healthcheck:
@@ -146,6 +149,50 @@ services:
         limits:
           memory: 64m
 
+  # MySQL·Valkey·호스트·컨테이너 지표를 Grafana Cloud로 보낸다(앱 지표·트레이스·로그는 앱이 직접 보낸다).
+  # 호스트 네트워크 지표를 서버 것으로 읽으려고 host 네트워크를 쓰고, 컨테이너 지표(cAdvisor) 때문에 privileged다.
+  alloy:
+    image: grafana/alloy:v1.20.1
+    container_name: nyummy-alloy
+    restart: unless-stopped
+    network_mode: host
+    privileged: true
+    command:
+      - run
+      - /etc/alloy/config.alloy
+      - --storage.path=/var/lib/alloy/data
+      - --server.http.listen-addr=127.0.0.1:12345
+    env_file:
+      - .env.prod
+    environment:
+      # 전환 전(리허설)에는 옛 alloy-db가 같은 라벨(env=prod, instance=nyummy-prod-mysql)로 보내고 있어
+      # `ALLOY_ENVIRONMENT=rehearsal docker compose up -d alloy`로 띄워 그래프가 섞이지 않게 한다.
+      DEPLOYMENT_ENVIRONMENT: ${ALLOY_ENVIRONMENT:-prod}
+      GRAFANA_PROM_URL: https://prometheus-prod-49-prod-ap-northeast-0.grafana.net/api/prom/push
+      GRAFANA_PROM_USER: "3642039"
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - alloy-data:/var/lib/alloy/data
+      # 호스트 지표: 경로를 바꿔 읽는다.
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/host/root:ro
+      # 컨테이너 지표(cAdvisor): 경로 인자가 없어 같은 경로로 마운트한다.
+      - /:/rootfs:ro
+      - /sys:/sys:ro
+      - /var/run:/var/run
+      - /var/lib/docker:/var/lib/docker:ro
+      - /dev/disk:/dev/disk:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          memory: 320m
+
   # 인증서 발급·갱신용. 평소에는 뜨지 않고 `docker compose run --rm certbot ...`으로만 쓴다.
   certbot:
     image: certbot/certbot:v5.10.0
@@ -156,3 +203,4 @@ services:
 
 volumes:
   valkey-data:
+  alloy-data:
