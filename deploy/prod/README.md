@@ -128,7 +128,7 @@ docker compose exec -T nginx nginx -s reload
 sudo /opt/nyummy/scripts/deploy.sh 602224368718.dkr.ecr.ap-northeast-2.amazonaws.com/nyummy-backend:<태그>
 ```
 
-- 첫 배포가 valkey(api·worker의 의존)까지 띄운다. 직전 이미지가 없으므로 실패해도 되돌리지 않는다.
+- 배포가 api를 바꾸기 전에 valkey가 떠 있는지 보고 없으면 먼저 띄운다(api는 `--no-deps`로 다시 만들어 의존을 따라 띄우지 않는다). 첫 배포는 직전 이미지가 없으므로 실패해도 되돌리지 않는다.
 - nginx는 인증서가 준비된 뒤 처음 한 번 띄우고 설정을 검사한다. 이후 배포는 api·worker만 바꾸고 nginx는 다시 읽기만 한다.
 
   ```bash

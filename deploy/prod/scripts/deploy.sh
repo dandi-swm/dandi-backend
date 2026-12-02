@@ -58,6 +58,12 @@ echo "Stopping worker (waits for in-flight analyses)"
 compose stop worker || true
 
 write_image_uri "$IMAGE_URI"
+
+# api·worker는 --no-deps로 다시 만들어 compose의 depends_on이 적용되지 않는다.
+# 첫 배포나 서버 재부팅 뒤에도 Valkey가 먼저 떠 있도록 띄우고 healthy까지 기다린다(이미 떠 있으면 그대로 둔다).
+echo "Ensuring valkey is up"
+compose up -d --wait valkey
+
 echo "Recreating api"
 compose up -d --no-deps --force-recreate api
 
