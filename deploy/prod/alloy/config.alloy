@@ -1,0 +1,180 @@
+// ──────────────────────────────────────────────────────────────
+// 운영 서버 1대용 Alloy. 옛 ECS의 alloy-db(MySQL·Valkey)와 alloy-node(호스트·컨테이너)를 합쳤다.
+// ECS에서는 "클러스터에 1개"와 "인스턴스마다 1개"를 한 서비스로 둘 수 없어 나눴지만, 서버가 1대라 하나로 충분하다.
+//
+// compose의 alloy 서비스가 host 네트워크로 띄운다(호스트 네트워크 지표를 컨테이너 것이 아니라 서버 것으로 읽으려고).
+// 그래서 Valkey는 compose 이름(valkey)이 아니라 루프백에 연 127.0.0.1:6379로 붙는다.
+//
+// 환경 변수(compose environment + .env.prod)
+//   DEPLOYMENT_ENVIRONMENT, GRAFANA_PROM_URL, GRAFANA_PROM_USER: compose에 고정
+//   GRAFANA_PROM_PASSWORD, MYSQL_EXPORTER_PASSWORD, MYSQL_HOST, REDIS_PASSWORD: .env.prod
+//   SCRAPE_INTERVAL: 없으면 60s
+// 대시보드: MySQL 14031, Valkey 763, 호스트 1860, 컨테이너 15798
+// ──────────────────────────────────────────────────────────────
+
+// ── MySQL(RDS) ────────────────────────────────────────────────
+// RDS 인증서는 사설 CA라 정식 검증이 안 된다. skip-verify로 전송 구간만 암호화한다.
+prometheus.exporter.mysql "rds" {
+  data_source_name = "mysqld_exporter:" + sys.env("MYSQL_EXPORTER_PASSWORD") +
+                     "@(" + sys.env("MYSQL_HOST") + ":3306)/?tls=skip-verify"
+
+  enable_collectors = [
+    "info_schema.innodb_metrics",
+    "info_schema.processlist",
+    "engine_innodb_status",
+  ]
+}
+
+// 14031의 host 변수가 label_values(mysql_up, instance)라 이 값이 드롭다운에 뜬다.
+discovery.relabel "mysql" {
+  targets = prometheus.exporter.mysql.rds.targets
+
+  rule {
+    target_label = "instance"
+    replacement  = "nyummy-" + sys.env("DEPLOYMENT_ENVIRONMENT") + "-mysql"
+  }
+}
+
+prometheus.scrape "mysql" {
+  targets         = discovery.relabel.mysql.output
+  forward_to      = [prometheus.remote_write.grafana.receiver]
+  job_name        = "integrations/mysql"
+  scrape_interval = coalesce(sys.env("SCRAPE_INTERVAL"), "60s")
+}
+
+// ── Valkey(같은 서버) ─────────────────────────────────────────
+// ElastiCache와 달리 TLS가 없고 CONFIG도 막혀 있지 않다.
+prometheus.exporter.redis "valkey" {
+  redis_addr     = "redis://127.0.0.1:6379"
+  redis_password = sys.env("REDIS_PASSWORD")
+}
+
+// 763은 instance와 namespace 두 라벨로 필터한다.
+discovery.relabel "valkey" {
+  targets = prometheus.exporter.redis.valkey.targets
+
+  rule {
+    target_label = "instance"
+    replacement  = "nyummy-" + sys.env("DEPLOYMENT_ENVIRONMENT") + "-valkey"
+  }
+  rule {
+    target_label = "namespace"
+    replacement  = "nyummy-" + sys.env("DEPLOYMENT_ENVIRONMENT") + "-valkey"
+  }
+}
+
+prometheus.scrape "valkey" {
+  targets         = discovery.relabel.valkey.output
+  forward_to      = [prometheus.remote_write.grafana.receiver]
+  job_name        = "integrations/redis"
+  scrape_interval = coalesce(sys.env("SCRAPE_INTERVAL"), "60s")
+}
+
+// ── 호스트(EC2) ───────────────────────────────────────────────
+// 컨테이너 안의 /proc·/sys는 자기 것이라 호스트 경로를 /host 아래로 마운트해 읽는다.
+prometheus.exporter.unix "node" {
+  procfs_path = "/host/proc"
+  sysfs_path  = "/host/sys"
+  rootfs_path = "/host/root"
+
+  // 컨테이너 overlay 파일시스템이 전부 잡히면 시계열이 불필요하게 늘어난다.
+  filesystem {
+    mount_points_exclude = "^/(dev|proc|sys|run|var/lib/docker/.+|host/(proc|sys))($|/)"
+  }
+}
+
+discovery.relabel "node" {
+  targets = prometheus.exporter.unix.node.targets
+
+  rule {
+    target_label = "instance"
+    replacement  = "nyummy-" + sys.env("DEPLOYMENT_ENVIRONMENT") + "-ec2"
+  }
+}
+
+prometheus.scrape "node" {
+  targets         = discovery.relabel.node.output
+  forward_to      = [prometheus.remote_write.grafana.receiver]
+  job_name        = "integrations/node_exporter"
+  scrape_interval = coalesce(sys.env("SCRAPE_INTERVAL"), "60s")
+}
+
+// ── 컨테이너(cAdvisor) ────────────────────────────────────────
+// Docker 소켓과 cgroup을 직접 읽어 privileged와 호스트 경로를 "같은 경로"로 마운트해야 한다.
+// 컨테이너 라벨을 전부 넣으면 배포마다 새 시계열이 생기므로 compose 서비스 이름만 남긴다.
+prometheus.exporter.cadvisor "docker" {
+  docker_only = true
+
+  store_container_labels       = false
+  allowlisted_container_labels = ["com.docker.compose.service"]
+}
+
+discovery.relabel "cadvisor" {
+  targets = prometheus.exporter.cadvisor.docker.targets
+
+  rule {
+    target_label = "instance"
+    replacement  = "nyummy-" + sys.env("DEPLOYMENT_ENVIRONMENT") + "-ec2"
+  }
+}
+
+prometheus.scrape "cadvisor" {
+  targets         = discovery.relabel.cadvisor.output
+  forward_to      = [prometheus.relabel.cadvisor.receiver]
+  job_name        = "integrations/cadvisor"
+  scrape_interval = coalesce(sys.env("SCRAPE_INTERVAL"), "60s")
+}
+
+prometheus.relabel "cadvisor" {
+  forward_to = [prometheus.remote_write.grafana.receiver]
+
+  // Docker 대시보드(15798)가 쓰는 지표만 남겨 Grafana Cloud active series를 줄인다.
+  rule {
+    source_labels = ["__name__"]
+    regex         = "container_cpu_usage_seconds_total|container_cpu_cfs_periods_total|container_cpu_cfs_throttled_periods_total|container_memory_usage_bytes|container_memory_working_set_bytes|container_spec_memory_limit_bytes|container_fs_usage_bytes|container_fs_reads_bytes_total|container_fs_writes_bytes_total|container_network_receive_bytes_total|container_network_transmit_bytes_total|container_last_seen|container_oom_events_total|machine_cpu_cores|machine_memory_bytes"
+    action        = "keep"
+  }
+
+  // 15798은 by (container)로 묶는다. compose 서비스 이름(api, worker…)을 container로 쓴다.
+  rule {
+    source_labels = ["container_label_com_docker_compose_service"]
+    regex         = "(.+)"
+    target_label  = "container"
+  }
+}
+
+// ── Alloy 자신(전송 상태만) ───────────────────────────────────
+prometheus.exporter.self "alloy" {}
+
+prometheus.scrape "alloy" {
+  targets         = prometheus.exporter.self.alloy.targets
+  forward_to      = [prometheus.relabel.alloy.receiver]
+  job_name        = "integrations/alloy"
+  scrape_interval = coalesce(sys.env("SCRAPE_INTERVAL"), "60s")
+}
+
+prometheus.relabel "alloy" {
+  forward_to = [prometheus.remote_write.grafana.receiver]
+
+  rule {
+    source_labels = ["__name__"]
+    regex         = "up|alloy_build_info|prometheus_remote_storage_samples_total|prometheus_remote_storage_samples_failed_total|prometheus_remote_storage_samples_pending|prometheus_remote_storage_highest_timestamp_in_seconds|prometheus_remote_storage_queue_highest_sent_timestamp_seconds"
+    action        = "keep"
+  }
+}
+
+// ── 전송 ──────────────────────────────────────────────────────
+prometheus.remote_write "grafana" {
+  external_labels = {
+    env = sys.env("DEPLOYMENT_ENVIRONMENT"),
+  }
+
+  endpoint {
+    url = sys.env("GRAFANA_PROM_URL")
+
+    basic_auth {
+      username = sys.env("GRAFANA_PROM_USER")
+      password = sys.env("GRAFANA_PROM_PASSWORD")
+    }
+  }
+}

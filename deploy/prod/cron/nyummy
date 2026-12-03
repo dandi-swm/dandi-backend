@@ -1,0 +1,20 @@
+# /etc/cron.d/nyummy — 운영 배치와 인증서 갱신 (cronie)
+# 일정은 Jenkins 배치 잡(jenkins/batch/*.Jenkinsfile)과 같다. 서버 시간대(UTC)와 무관하게 KST로 돈다.
+# 출력은 journald로 보낸다: journalctl -t nyummy-batch
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
+CRON_TZ=Asia/Seoul
+
+# 식사 리마인드 푸시 — 매시 정각
+0 * * * *   root  /opt/nyummy/scripts/run-batch.sh meals/reminders "식사 리마인드 푸시" 2>&1 | logger -t nyummy-batch
+# 데일리 리텐션 푸시 — 20:00
+0 20 * * *  root  /opt/nyummy/scripts/run-batch.sh retentions/daily-check "데일리 리텐션 푸시" 2>&1 | logger -t nyummy-batch
+# 상품 판매량 갱신 — 23:40
+40 23 * * * root  /opt/nyummy/scripts/run-batch.sh shop/sales-counts "상품 판매량 갱신" 2>&1 | logger -t nyummy-batch
+# 오늘의 할인 생성 — 23:50
+50 23 * * * root  /opt/nyummy/scripts/run-batch.sh shop/daily-promotions "오늘의 할인 생성" 2>&1 | logger -t nyummy-batch
+# 리포트 정합성 대조 — 05:00
+0 5 * * *   root  /opt/nyummy/scripts/run-batch.sh reports/reconciliation "리포트 정합성 대조(불일치를 찾았거나 호출에 실패)" 2>&1 | logger -t nyummy-batch
+
+# Let's Encrypt 갱신 확인 — 하루 두 번(만료 30일 전부터 갱신), 끝나면 nginx가 새 인증서를 읽게 한다.
+17 3,15 * * * root  { cd /opt/nyummy && docker compose --profile certbot run --rm certbot renew --quiet && docker compose exec -T nginx nginx -s reload; } 2>&1 | logger -t nyummy-certbot
