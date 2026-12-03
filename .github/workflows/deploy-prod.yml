@@ -1,0 +1,158 @@
+# 운영 배포. 수동 실행(Run workflow)만 한다. build.yml이 ECR에 올린 이미지 태그를 받아 승인 뒤 배포한다.
+# 되돌릴 때도 같은 워크플로에 이전 태그를 넣는다.
+#
+# 레포가 공개라 이 로그는 누구나 볼 수 있다. 서버 로그와 E2E의 요청·응답은 출력하지 않는다.
+name: deploy-prod
+run-name: deploy-prod ${{ inputs.image_tag }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "ECR 이미지 태그 (예: 9a79282ca764-159)"
+        required: true
+        type: string
+
+# 배포끼리 겹치지 않게 한다. 진행 중인 배포는 끊지 않는다.
+concurrency:
+  group: deploy-prod
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_TAG: ${{ inputs.image_tag }}
+
+jobs:
+  # 승인을 요청하기 전에 태그를 확인한다. 이미지가 ECR에 있는지는 deploy.sh가 컨테이너를 건드리기 전에 받으면서 확인한다.
+  validate:
+    if: github.repository == 'dandi-swm/dandi-backend' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate image tag
+        run: |
+          if [[ ! "$IMAGE_TAG" =~ ^[a-f0-9]{12}-[0-9]{1,10}$ ]]; then
+            echo "::error::이미지 태그 형식이 아닙니다."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "${IMAGE_TAG%%-*}" HEAD; then
+            echo "::error::main에 없는 커밋으로 만든 태그입니다."
+            exit 1
+          fi
+
+  deploy:
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    # 승인자와 비밀값은 production 환경에 둔다.
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ap-northeast-2
+      INSTANCE_ID: i-02ee7a298285249f2
+      BASE_URL: https://api.nyummy.co.kr
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # 자격 증명을 환경변수로 내보내지 않고 배포 단계에만 넘긴다. 뒤의 E2E가 볼 수 없게 한다.
+      - id: aws
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::602224368718:role/nyummy-github-deploy-role
+          aws-region: ${{ env.AWS_REGION }}
+          output-credentials: true
+          output-env-credentials: false
+
+      # SSM 문서 nyummy-deploy는 태그만 받아 서버의 deploy.sh를 부른다. health가 실패하면 deploy.sh가 직전 이미지로 되돌린다.
+      - name: Deploy
+        env:
+          AWS_ACCESS_KEY_ID: ${{ steps.aws.outputs.aws-access-key-id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.aws.outputs.aws-secret-access-key }}
+          AWS_SESSION_TOKEN: ${{ steps.aws.outputs.aws-session-token }}
+        run: |
+          command_id=$(aws ssm send-command \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name nyummy-deploy \
+            --parameters "ImageTag=$IMAGE_TAG" \
+            --query Command.CommandId --output text)
+          echo "SSM 명령: $command_id"
+
+          status=Pending
+          for _ in $(seq 1 180); do
+            sleep 5
+            status=$(aws ssm get-command-invocation \
+              --command-id "$command_id" --instance-id "$INSTANCE_ID" \
+              --query Status --output text 2>/dev/null) || status=Pending
+            case "$status" in
+              Pending|InProgress|Delayed) ;;
+              *) break ;;
+            esac
+          done
+
+          echo "결과: $status"
+          if [[ "$status" != Success ]]; then
+            echo "::error::배포가 실패했습니다. 서버 로그는 Session Manager에서 확인하세요(SSM 명령 $command_id)."
+            exit 1
+          fi
+
+      - name: Check health
+        run: curl -fsS --retry 12 --retry-delay 5 --retry-all-errors --max-time 10 -o /dev/null "$BASE_URL/actuator/health"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      # 배포한 이미지와 같은 커밋의 시나리오로 확인한다. 이전 태그로 되돌릴 때도 그 커밋의 계약을 본다.
+      # 실패한 요청·응답이 공개 로그에 남지 않도록 출력은 파일로만 받고, 개수와 실패한 테스트 이름만 보여 준다.
+      - name: Smoke E2E
+        env:
+          E2E_BASE_URL: ${{ env.BASE_URL }}
+          E2E_USER_EMAIL: ${{ secrets.E2E_USER_EMAIL }}
+          E2E_USER_PASSWORD: ${{ secrets.E2E_USER_PASSWORD }}
+        run: |
+          git checkout --quiet --detach "${IMAGE_TAG%%-*}"
+
+          result=0
+          ./gradlew e2eTest -Pe2eTags=smoke --no-daemon > "$RUNNER_TEMP/e2e.log" 2>&1 || result=$?
+
+          python3 - <<'PY'
+          import glob, sys
+          import xml.etree.ElementTree as ET
+
+          total = failed = 0
+          for path in glob.glob("build/test-results/e2eTest/*.xml"):
+              for case in ET.parse(path).getroot().iter("testcase"):
+                  total += 1
+                  if case.find("failure") is not None or case.find("error") is not None:
+                      failed += 1
+                      print(f"실패: {case.get('classname')} - {case.get('name')}")
+          print(f"스모크 {total}개, 실패 {failed}개")
+          sys.exit(1 if total == 0 or failed else 0)
+          PY
+          exit "$result"
+
+      - name: Notify
+        if: ${{ !cancelled() }}
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          JOB_STATUS: ${{ job.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [[ -z "$DISCORD_WEBHOOK_URL" ]]; then
+            exit 0
+          fi
+          if [[ "$JOB_STATUS" == success ]]; then title="✅ [운영 배포 성공] $IMAGE_TAG"; else title="🚨 [운영 배포 실패] $IMAGE_TAG"; fi
+          payload=$(jq -n --arg title "$title" --arg url "$RUN_URL" '{username: "Nyummy Deploy", embeds: [{title: $title, url: $url}]}')
+          curl -fsS --max-time 10 -H "Content-Type: application/json" -d "$payload" "$DISCORD_WEBHOOK_URL" > /dev/null

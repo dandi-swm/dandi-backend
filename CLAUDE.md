@@ -2,7 +2,7 @@
 
 ## 작업 규칙
 
-1. **API를 추가하거나 요청·응답을 바꾸면 같은 PR에서 E2E 시나리오를 추가하거나 고친다.** 내부 배치 API(`/api/v1/internal/**`)와 어드민 API(`/admin/api/**` — ALB 밖이라 배포 서버에 HTTP로 닿지 않는다)는 제외한다. `src/e2eTest`의 도메인별 `~E2eTest`에 넣는다. E2E는 main 머지 후 dev 배포가 끝나면 Jenkins가 돌리므로, PR에서는 `./gradlew compileE2eTestKotlin`으로 컴파일까지 확인한다.
+1. **API를 추가하거나 요청·응답을 바꾸면 같은 PR에서 E2E 시나리오를 추가하거나 고친다.** 내부 배치 API(`/api/v1/internal/**`)와 어드민 API(`/admin/api/**` — 밖에 열지 않아 배포 서버에 HTTP로 닿지 않는다)는 제외한다. `src/e2eTest`의 도메인별 `~E2eTest`에 넣는다. E2E 전체를 자동으로 돌리는 곳은 없고(운영 배포 뒤 스모크만 돈다) PR에서는 GitHub Actions가 `compileE2eTestKotlin`까지만 확인하므로, E2E를 바꾼 PR은 올리기 전에 로컬 서버에 대고 돌린다.
    - main 코드를 의존하지 않는다. 응답은 main DTO가 아니라 JSON 경로로 검증하고, 요청 바디는 키를 문자 그대로 적은 `Map`으로 만든다. DTO를 재사용하면 계약이 깨져도 테스트가 같이 바뀐다.
    - 고정 계정의 상태를 되돌린다. 바꾼 설정과 만든 리소스는 `finally`에서 원래대로 돌리고, 이미 지워졌을 수 있는 정리는 결과를 검증하지 않는다.
    - 거부(4xx) 테스트는 부작용이 없었는지도 확인한다. 4xx가 와도 저장이 먼저 일어났을 수 있다.

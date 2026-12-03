@@ -1,0 +1,34 @@
+# 단위·통합 테스트. PR에서 돌고, build.yml이 이미지를 만들기 전에도 부른다.
+name: test
+
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: gradle
+
+      # 통합 테스트는 Testcontainers가 러너의 Docker로 MySQL을 띄운다.
+      - name: Test
+        env:
+          SPRING_PROFILES_ACTIVE: test
+        run: ./gradlew test --no-daemon --max-workers=1
+
+      # E2E는 배포된 서버에 요청하므로 여기서는 컴파일만 확인한다.
+      - name: Compile E2E
+        run: ./gradlew compileE2eTestKotlin --no-daemon
