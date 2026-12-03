@@ -17,7 +17,7 @@ object RequestSpecs {
     private const val TIMEZONE_ID = "X-Timezone-Id"
 
     private val config: RestAssuredConfig = RestAssuredConfig.config()
-        // 검증에 실패한 요청만 요청·응답을 남긴다. Jenkins 콘솔에 토큰이 찍히지 않게 Authorization은 가린다.
+        // 검증에 실패한 요청만 요청·응답을 남긴다. 로그에 토큰이 찍히지 않게 Authorization은 가린다.
         .logConfig(
             LogConfig.logConfig()
                 .enableLoggingOfRequestAndResponseIfValidationFails()

@@ -66,7 +66,7 @@
 ### 1-3. 개발 환경
 
 - Back-end: `Kotlin 2.3`, `Java 25`, `Spring Boot 4.1`, `Spring Security`, `JPA`, `Flyway`, `MySQL`, `Redis(Valkey)`, `Caffeine`
-- Infra: `AWS (EC2, ECS, Fargate, ALB, RDS, ElastiCache, S3, CloudFront, SES, ECR, Secrets Manager)`, `Docker`, `Nginx`, `Jenkins`
+- Infra: `AWS (EC2, RDS, S3, CloudFront, ECR, Systems Manager)`, `Docker Compose`, `Nginx`, `GitHub Actions`
 - Observability: `OpenTelemetry`, `Grafana Cloud`
 - External: `Google Gemini API`, `Firebase Cloud Messaging`, `Kakao·Google·Naver OAuth`
 - Test: `JUnit 5`, `MockK`, `Testcontainers`, `REST Assured(E2E)`, `k6(부하 테스트)`
@@ -113,22 +113,15 @@ springdoc-openapi로 OpenAPI 3 스펙 기반 API 문서를 제공합니다.
 
 ### 2-4. CI/CD 파이프라인
 
-Jenkins로 테스트부터 배포·배포 후 검증까지 자동화했습니다.
+GitHub Actions로 테스트·이미지 빌드·운영 배포를 나눠 자동화했습니다. 운영 배포와 되돌리기 방법은 [운영 서버 README](deploy/prod/README.md)에 있습니다.
 
-- **dev** (`Jenkinsfile`, main에 머지되면)
-  1. Gradle 테스트
-  2. Docker 이미지 빌드 → ECR 푸시. 태그는 `커밋 12자리-빌드 번호`입니다.
-  3. SSM으로 dev EC2에서 배포 스크립트 실행
-  4. dev 서버에 E2E 테스트 전체 실행
-- **prod** (`Jenkinsfile.prod`, dev 배포에 성공한 이미지 태그를 골라 실행)
-  1. 이미지와 현재 운영 상태 확인
-  2. 수동 승인
-  3. 새 Task Definition 등록 → ECS blue/green 배포 시작
-  4. 트래픽을 옮기기 전 green 태스크에 smoke 테스트(`@Smoke`) 실행
-  5. 트래픽 전환 → 배포 결과 확인
-- **배치** (`jenkins/batch`): Jenkins cron이 내부 배치 API(`/api/v1/internal/**`)를 부릅니다. 식사 리마인더(매시), 리텐션, 오늘의 할인, 판매량 갱신이 있고, 실패하면 Discord로 알립니다.
-
-<!-- TODO: GitHub Actions → Jenkins 이관 배경 -->
+- **테스트** (`test.yml`, PR): Gradle 테스트와 E2E 컴파일
+- **빌드** (`build.yml`, main에 머지되면): 테스트 → arm64 이미지 빌드 → ECR 푸시. 태그는 `커밋 12자리-실행 번호`입니다. 운영에 배포하지는 않습니다.
+- **운영 배포** (`deploy-prod.yml`, 이미지 태그를 넣어 수동 실행)
+  1. 태그 확인 → 승인
+  2. SSM으로 운영 서버의 배포 스크립트 실행(health가 실패하면 직전 이미지로 되돌림)
+  3. 운영에 smoke 테스트(`@Smoke`) 실행
+- **배치** (`deploy/prod/cron`): 서버 cron이 내부 배치 API(`/api/v1/internal/**`)를 부릅니다. 식사 리마인더(매시), 리텐션, 오늘의 할인, 판매량 갱신, 리포트 정합성 대조가 있고, 실패하면 Discord로 알립니다.
 
 ### 2-5. AI 기반 영양 분석
 
@@ -166,8 +159,8 @@ Jenkins로 테스트부터 배포·배포 후 검증까지 자동화했습니다
 1. **계획**: 스키마를 바꾸는 작업은 구버전과 같이 돌아도 되는지 먼저 판단합니다.
 2. **구현**: 비즈니스 로직을 바꾸면 단위 테스트를, API를 바꾸면 E2E 시나리오를 같은 PR에 올립니다.
 3. **PR**: 템플릿에 개요·작업 내용·테스트 방법·리뷰 요청 사항을 적고, 스키마를 바꿨으면 DB 마이그레이션 체크리스트를 확인합니다.
-4. **dev 검증**: `main`에 머지되면 Jenkins가 테스트·dev 배포를 거쳐 E2E 테스트 전체를 실행합니다.
-5. **prod 배포**: dev 배포에 성공한 이미지를 수동 승인 뒤 blue/green으로 배포하고, 트래픽을 옮기기 전에 smoke 테스트를 실행합니다.
+4. **빌드**: `main`에 머지되면 GitHub Actions가 테스트를 거쳐 이미지를 만듭니다.
+5. **운영 배포**: 만든 이미지를 수동 승인 뒤 배포하고 smoke 테스트를 실행합니다.
 
 <!-- TODO: 스프린트 방식, 이슈 관리 도구, 회고 -->
 
@@ -203,15 +196,15 @@ Jenkins로 테스트부터 배포·배포 후 검증까지 자동화했습니다
 
 | 실행 위치 | 범위 | 언제 |
 |---|---|---|
-| dev | 전체 | Jenkins `E2E Dev` stage — main 머지 후 dev 배포가 끝나면 |
-| prod | `@Smoke`만 | Jenkins `Smoke Green` stage — blue/green 전환 전 green 태스크 대상 |
+| 로컬 | 전체 | E2E를 바꾼 PR을 올리기 전 |
+| prod | `@Smoke`만 | GitHub Actions `deploy-prod` — 운영 배포 직후 |
 
 #### 로컬에서 실행
 
 ```bash
 read -rs E2E_USER_PASSWORD && export E2E_USER_PASSWORD
 read -rs E2E_OTHER_USER_PASSWORD && export E2E_OTHER_USER_PASSWORD
-E2E_BASE_URL=https://ddanddi.nyummy.co.kr E2E_USER_EMAIL=<첫 번째 계정> E2E_OTHER_USER_EMAIL=<두 번째 계정> ./gradlew e2eTest
+E2E_BASE_URL=<로컬 서버 주소> E2E_USER_EMAIL=<첫 번째 계정> E2E_OTHER_USER_EMAIL=<두 번째 계정> ./gradlew e2eTest
 ```
 
 - smoke만: `-Pe2eTags=smoke` (두 번째 계정 값 없이도 돕니다)
@@ -222,14 +215,14 @@ E2E_BASE_URL=https://ddanddi.nyummy.co.kr E2E_USER_EMAIL=<첫 번째 계정> E2E
 |---|---|
 | `E2E_BASE_URL` | 대상 서버. 기본값 없음(엉뚱한 서버를 테스트하지 않도록) |
 | `E2E_USER_EMAIL` / `E2E_USER_PASSWORD` | 고정 테스트 계정. 대부분의 테스트와 smoke가 씁니다 |
-| `E2E_OTHER_USER_EMAIL` / `E2E_OTHER_USER_PASSWORD` | 두 번째 고정 계정. 남의 리소스 접근(403·invalidKey) 확인용, dev 전용 |
+| `E2E_OTHER_USER_EMAIL` / `E2E_OTHER_USER_PASSWORD` | 두 번째 고정 계정. 남의 리소스 접근(403·invalidKey) 확인용, 운영에는 없음 |
 
-Jenkins는 credential `e2e-dev-account`, `e2e-dev-account-2`(dev), `e2e-prod-account`(prod smoke)로 넣습니다.
+운영 smoke의 계정은 GitHub `production` 환경의 비밀값(`E2E_USER_EMAIL`, `E2E_USER_PASSWORD`)으로 넣습니다. 레포가 공개라 Actions 로그에는 요청·응답을 남기지 않고 실패한 테스트 이름만 보여 줍니다.
 
 #### 테스트 계정 전제
 
 - 첫 번째 계정: 고양이 생성 완료, 신체 정보 입력(목표 섭취량 계산), 기기 토큰 미등록, 마케팅 수신 미동의
-- dev 서버 `.env.dev`에 `APP_MEAL_MAXDAILYCOUNT`를 크게 둡니다. 식사 삭제로는 하루 기록 시도 횟수(기본 5)가 돌아오지 않아, 머지가 많은 날 상한에 걸립니다. prod에는 넣지 않습니다.
+- 로컬 서버에는 `APP_MEAL_MAXDAILYCOUNT`를 크게 둡니다. 식사 삭제로는 하루 기록 시도 횟수(기본 5)가 돌아오지 않아, 여러 번 돌리면 상한에 걸립니다. prod에는 넣지 않습니다.
 
 #### 테스트를 추가할 때
 
@@ -242,8 +235,8 @@ Jenkins는 credential `e2e-dev-account`, `e2e-dev-account-2`(dev), `e2e-prod-acc
 
 #### 주의
 
-- 로컬과 Jenkins에서 같은 dev 계정으로 **동시에 돌리지 않습니다.** 설정 변경·로그아웃이 서로의 상태를 덮어씁니다.
-- 식사 시나리오는 실제 Gemini를 호출합니다. 분석이 `FAILED`면 재시도 API로 두 번까지 다시 시도하고, 그래도 실패하면 dev 로그의 `영양 분석 실패`를 확인합니다.
+- 같은 계정으로 **동시에 돌리지 않습니다.** 설정 변경·로그아웃이 서로의 상태를 덮어씁니다.
+- 식사 시나리오는 실제 Gemini를 호출합니다. 분석이 `FAILED`면 재시도 API로 두 번까지 다시 시도하고, 그래도 실패하면 서버 로그의 `영양 분석 실패`를 확인합니다.
 - prod smoke의 업로드 테스트는 확정하지 않은 temp 이미지를 남깁니다. 버킷에 `status=temp` lifecycle 규칙이 있어야 합니다.
 
 ### 4-2. DB 마이그레이션

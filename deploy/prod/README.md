@@ -124,6 +124,20 @@ docker compose exec -T nginx nginx -s reload
 
 ## 3. 배포
 
+### GitHub Actions로 배포하기 (평소)
+
+1. main에 머지하면 `build` 워크플로가 이미지를 올린다. 태그는 실행 화면의 Summary에 나온다.
+2. Actions → `deploy-prod` → Run workflow(main) → 이미지 태그 입력 → `production` 환경 승인.
+3. SSM 문서 `nyummy-deploy`가 서버의 `deploy.sh`를 부르고, 끝나면 health와 스모크 E2E를 확인한다.
+
+- **되돌리기**: 같은 워크플로에 이전 태그를 넣는다. ECR은 최근 10개만 남기므로 그보다 오래된 이미지로는 되돌릴 수 없다.
+- health가 실패하면 `deploy.sh`가 직전 이미지로 되돌린다. 스모크가 실패하면 되돌리지 않고 실패로 끝나므로, 원인을 보고 사람이 정한다.
+- 배포할 때 API가 1분 안팎 끊긴다. 매시 정각과 20:00·23:40·23:50(배치)은 피한다.
+- 레포가 공개라 Actions 로그에 서버 로그를 남기지 않는다. 실패하면 Session Manager로 접속해 `docker compose logs`를 본다.
+- 이미지 배포는 서버의 `compose.yml`·nginx·cron·스크립트를 바꾸지 않는다. 이 파일을 바꿨으면 서버에 따로 복사한다(1장).
+
+### 서버에서 직접 배포하기 (Actions를 쓸 수 없을 때)
+
 ```bash
 sudo /opt/nyummy/scripts/deploy.sh 602224368718.dkr.ecr.ap-northeast-2.amazonaws.com/nyummy-backend:<태그>
 ```
@@ -134,7 +148,6 @@ sudo /opt/nyummy/scripts/deploy.sh 602224368718.dkr.ecr.ap-northeast-2.amazonaws
   ```bash
   cd /opt/nyummy && docker compose up -d nginx && docker compose exec -T nginx nginx -t
   ```
-- 1단계에서는 API를 다시 만드는 수십 초 동안 요청이 끊긴다.
 - Alloy도 처음 한 번 띄운다. 배포(`deploy.sh`)는 api·worker만 바꾸므로 Alloy는 그대로 돈다.
 
   ```bash
@@ -171,7 +184,7 @@ docker compose --profile admin stop admin
 
 ## 5. 전환 때 cron 켜기
 
-옛 Jenkins 배치 잡 5개를 끈 직후에 켠다. 둘이 겹치면 리마인더·리텐션 푸시가 두 번 나간다.
+옛 Jenkins 배치 잡 4개를 끈 직후에 켠다. 둘이 겹치면 리마인더·리텐션 푸시가 두 번 나간다.
 
 ```bash
 cp /opt/nyummy/cron/nyummy /etc/cron.d/nyummy && chmod 644 /etc/cron.d/nyummy
