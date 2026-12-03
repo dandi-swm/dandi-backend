@@ -1,0 +1,51 @@
+# main에 머지되면 테스트를 통과한 arm64 이미지를 운영 계정 ECR에 올린다. 운영에 배포하지는 않는다(deploy-prod.yml).
+name: build
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.repository == 'dandi-swm/dandi-backend'
+    uses: ./.github/workflows/test.yml
+
+  image:
+    needs: test
+    # 운영 서버(t4g)가 arm64라 같은 구조의 러너에서 에뮬레이션 없이 만든다.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ap-northeast-2
+      ECR_REGISTRY: 602224368718.dkr.ecr.ap-northeast-2.amazonaws.com
+      ECR_REPOSITORY: nyummy-backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prepare image tag
+        run: echo "IMAGE_TAG=${GITHUB_SHA::12}-${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+
+      # 베이스 이미지(JDK·JRE·Node)를 매번 최신 보안 패치로 받는다.
+      - name: Build image
+        run: docker build --pull -t "$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" .
+
+      # 빌드가 끝난 뒤에 권한을 받아, 이미지를 만드는 동안 실행되는 코드가 AWS 자격 증명을 볼 수 없게 한다.
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::602224368718:role/nyummy-github-build-role
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Push image
+        run: |
+          aws ecr get-login-password --region "$AWS_REGION" \
+            | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+          docker push "$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+          echo "이미지 태그: \`$IMAGE_TAG\`" >> "$GITHUB_STEP_SUMMARY"
