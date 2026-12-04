@@ -55,7 +55,7 @@ chmod +x /opt/nyummy/scripts/*.sh
 그래서 설정을 다시 복사해도 지금 색이 덮어써지지 않는다.
 
 cron은 여기서 켜지 않는다. 전환 전(리허설)에 켜면 운영 데이터 사본을 대상으로 실제 푸시가 나가 사용자에게 중복으로 간다.
-전환 때 옛 Jenkins 배치를 끈 직후 켠다(아래 "5. 전환 때 cron 켜기").
+다른 서버가 같은 배치를 돌리고 있으면 그쪽을 끈 직후 켠다(아래 "5. cron 켜기").
 
 비밀값은 직접 넣는다. 키 목록은 `.env.prod.example`과 같다.
 
@@ -189,9 +189,9 @@ aws ssm start-session --target i-02ee7a298285249f2 \
 docker compose --profile admin stop admin
 ```
 
-## 5. 전환 때 cron 켜기
+## 5. cron 켜기
 
-옛 Jenkins 배치 잡 4개를 끈 직후에 켠다. 둘이 겹치면 리마인더·리텐션 푸시가 두 번 나간다.
+서버를 옮길 때는 이전 서버의 배치를 끈 직후에 켠다. 둘이 겹치면 리마인더·리텐션 푸시가 두 번 나간다.
 
 ```bash
 cp /opt/nyummy/cron/nyummy /etc/cron.d/nyummy && chmod 644 /etc/cron.d/nyummy
