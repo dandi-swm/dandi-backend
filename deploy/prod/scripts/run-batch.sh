@@ -3,7 +3,7 @@
 #   사용: run-batch.sh <배치 경로> <설명>
 #   예:   run-batch.sh meals/reminders "식사 리마인드 푸시"
 #
-# - 서버 안에서 API 컨테이너(127.0.0.1:8080)를 바로 부른다. nginx·인터넷을 거치지 않는다.
+# - 서버 안에서 지금 요청을 받는 색의 API 컨테이너를 바로 부른다. nginx·인터넷을 거치지 않는다.
 # - 같은 배치가 겹쳐 돌지 않게 배치별로 잠근다(Jenkins disableConcurrentBuilds).
 # - 호출 방식(재시도·타임아웃)은 scripts/trigger-batch.sh와 같고, 실패하면 디스코드로 알린다.
 # - reports/reconciliation은 응답의 mismatchCount가 0이 아니면 실패로 본다(trigger-report-reconciliation.sh).
@@ -13,7 +13,7 @@ BATCH_PATH="${1:?Batch path is required (e.g. meals/reminders)}"
 BATCH_DESCRIPTION="${2:-$BATCH_PATH}"
 
 ENV_FILE="/opt/nyummy/.env.prod"
-TARGET_URL="http://127.0.0.1:8080/api/v1/internal/batch/${BATCH_PATH}"
+ACTIVE_COLOR_FILE="/opt/nyummy/active-color"
 LOCK_FILE="/run/lock/nyummy-batch-${BATCH_PATH//\//-}.lock"
 
 if [[ ! "$BATCH_PATH" =~ ^[a-z-]+/[a-z-]+$ ]]; then
@@ -44,7 +44,20 @@ if ! flock -n 9; then
     exit 0
 fi
 
-echo "Triggering batch: $BATCH_PATH"
+# compose.yml의 포트와 같다(deploy.sh도 함께 고친다).
+ACTIVE_COLOR="$(cat "$ACTIVE_COLOR_FILE" 2>/dev/null)"
+case "$ACTIVE_COLOR" in
+    blue) ACTIVE_PORT=8081 ;;
+    green) ACTIVE_PORT=8082 ;;
+    *)
+        echo "Invalid active color: $ACTIVE_COLOR" >&2
+        notify_failure "지금 요청을 받는 색을 알 수 없습니다: $ACTIVE_COLOR"
+        exit 1
+        ;;
+esac
+TARGET_URL="http://127.0.0.1:${ACTIVE_PORT}/api/v1/internal/batch/${BATCH_PATH}"
+
+echo "Triggering batch: $BATCH_PATH (api-$ACTIVE_COLOR)"
 RESPONSE=$(curl -f -sS -X POST "$TARGET_URL" \
     -H "X-Internal-Batch-Key: $BATCH_SECRET" \
     --max-time 150 --retry 2 --retry-delay 30 --retry-all-errors 2>&1)
