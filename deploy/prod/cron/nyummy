@@ -1,5 +1,5 @@
 # /etc/cron.d/nyummy — 운영 배치와 인증서 갱신 (cronie)
-# 일정은 Jenkins 배치 잡(jenkins/batch/*.Jenkinsfile)과 같다. 서버 시간대(UTC)와 무관하게 KST로 돈다.
+# 서버 시간대(UTC)와 무관하게 KST로 돈다.
 # 출력은 journald로 보낸다: journalctl -t nyummy-batch
 SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin

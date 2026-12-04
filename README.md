@@ -146,7 +146,7 @@ GitHub Actions로 테스트·이미지 빌드·운영 배포를 나눠 자동화
 
 - **메트릭·트레이스·로그**: Spring Boot OpenTelemetry로 OTLP를 Grafana Cloud에 바로 보냅니다. JDBC 쿼리도 span으로 남겨 요청 하나가 어떤 쿼리를 썼는지 봅니다(datasource-micrometer).
 - **프로파일**: Pyroscope Java agent로 프로파일을 보냅니다.
-- **DB·호스트 지표**: MySQL과 호스트 지표는 Grafana Alloy로 수집합니다(`deploy/alloy-db`, `deploy/alloy-node`).
+- **DB·호스트 지표**: MySQL과 호스트 지표는 Grafana Alloy로 수집합니다(`deploy/prod/alloy`).
 - **직접 만든 지표**: 이름을 `nyummy.`로 시작합니다(예: 분석 작업 큐 지표).
 - 개인정보는 로그·span에 남기지 않습니다.
 

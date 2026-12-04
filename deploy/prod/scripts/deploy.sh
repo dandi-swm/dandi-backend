@@ -19,7 +19,7 @@ HEALTH_TIMEOUT_SECONDS=180
 # nginx의 옛 worker와 막 시작한 배치가 옛 색에 보낸 요청이 도착할 시간. 처리 중인 요청은 그 뒤 stop_grace_period 동안 기다린다.
 DRAIN_SECONDS=10
 
-# 임의의 이미지 주소나 셸 인자가 들어오지 않도록 검증한다(deploy-dev.sh와 같은 형식).
+# 임의의 이미지 주소나 셸 인자가 들어오지 않도록 검증한다.
 if [[ ! "$IMAGE_URI" =~ ^[0-9]{12}\.dkr\.ecr\.ap-northeast-2\.amazonaws\.com/nyummy-backend:[A-Za-z0-9._-]{1,128}$ ]]; then
     echo "Invalid image URI: $IMAGE_URI" >&2
     exit 1

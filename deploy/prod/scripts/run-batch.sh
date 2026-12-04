@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# cron이 내부 배치 API를 호출한다. Jenkins 배치 잡(jenkins/batch/*.Jenkinsfile)을 옮긴 것이다.
+# cron이 내부 배치 API를 호출한다.
 #   사용: run-batch.sh <배치 경로> <설명>
 #   예:   run-batch.sh meals/reminders "식사 리마인드 푸시"
 #
 # - 서버 안에서 지금 요청을 받는 색의 API 컨테이너를 바로 부른다. nginx·인터넷을 거치지 않는다.
-# - 같은 배치가 겹쳐 돌지 않게 배치별로 잠근다(Jenkins disableConcurrentBuilds).
-# - 호출 방식(재시도·타임아웃)은 scripts/trigger-batch.sh와 같고, 실패하면 디스코드로 알린다.
-# - reports/reconciliation은 응답의 mismatchCount가 0이 아니면 실패로 본다(trigger-report-reconciliation.sh).
+# - 같은 배치가 겹쳐 돌지 않게 배치별로 잠근다.
+# - 응답을 150초까지 기다리고 30초 간격으로 2번 더 시도한다. 실패하면 디스코드로 알린다.
+# - reports/reconciliation은 응답의 mismatchCount가 0이 아니면 실패로 본다.
 set -uo pipefail
 
 BATCH_PATH="${1:?Batch path is required (e.g. meals/reminders)}"
