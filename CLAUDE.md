@@ -108,6 +108,7 @@
 - 허용 오차 `Tolerance` — 목표 대비 비율(0.2 = ±20%). Margin·Threshold 금지
 - 노출 비율·뽑힐 확률·할인율 `Rate` — 0~100 정수 퍼센트. Ratio·Percentage·Chance·Probability·Sampling 금지
 - 비관적 잠금 조회 `~WithLock~`(`findProfileWithLockByUserId`, ForUpdate·Locked 금지)
+- 운영 API 블루/그린 배포: 번갈아 쓰는 API 두 개의 구분 `Color`(`api-blue`·`api-green`, Slot·Side 금지), 지금 요청을 받는 색 `Active`(`active-color`, Current 금지 — 하루 섭취 합계 `Current`와 충돌), 다음 배포가 들어갈 쉬는 색 `Idle`(Inactive·Standby 금지)
 - E2E: 테스트 클래스 `~E2eTest`(source set `e2eTest`), 공유 준비 상태 `Fixture`(Setup·Helper 금지), 남의 리소스를 확인하는 두 번째 계정 `Other`(Second·Another·Stranger 금지), REST Assured 요청 명세 `Spec`(Template·Builder 금지), prod 전환 전 최소 시나리오 `Smoke`(Sanity 금지)
 
 ### 언어
