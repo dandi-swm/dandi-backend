@@ -141,6 +141,20 @@ prometheus.relabel "cadvisor" {
     regex         = "(.+)"
     target_label  = "container"
   }
+
+  // API는 blue·green 두 색으로 번갈아 뜬다. 대시보드·알림이 container="api"를 그대로 쓰도록 합치고, 색은 color로 남긴다.
+  rule {
+    source_labels = ["container"]
+    regex         = "api-(blue|green)"
+    target_label  = "color"
+  }
+
+  rule {
+    source_labels = ["container"]
+    regex         = "api-(blue|green)"
+    target_label  = "container"
+    replacement   = "api"
+  }
 }
 
 // ── Alloy 자신(전송 상태만) ───────────────────────────────────

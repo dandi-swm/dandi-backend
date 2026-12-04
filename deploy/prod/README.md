@@ -5,9 +5,9 @@ DB는 RDS `nyummy-prod-mysql`, 사진은 S3 + CloudFront, 배치는 서버 cron�
 
 | 파일 | 역할 |
 |---|---|
-| `compose.yml` | api · worker · valkey · nginx, 필요할 때만 admin · certbot |
+| `compose.yml` | api-blue · api-green(블루/그린) · worker · valkey · nginx, 필요할 때만 admin · certbot |
 | `nginx/api.conf` | 옛 ALB 규칙(`/api/*`, `/actuator/health`만, 나머지 404, HTTP→HTTPS) |
-| `scripts/deploy.sh` | 이미지 교체(Worker 멈춤 → API 교체·헬스 체크 → Worker 시작, 실패 시 직전 이미지로) |
+| `scripts/deploy.sh` | 이미지 교체(Worker 멈춤 → 쉬는 색에 새 API·헬스 체크 → nginx 전환 → 옛 색 멈춤 → Worker 시작) |
 | `scripts/run-batch.sh` | cron이 부르는 내부 배치 호출, 실패 시 디스코드 알림 |
 | `cron/nyummy` | 배치 5개(KST)와 인증서 갱신 |
 | `alloy/config.alloy` | MySQL·Valkey·호스트·컨테이너 지표를 Grafana Cloud로 보내는 Alloy 설정 |
@@ -50,6 +50,9 @@ mkdir -p /opt/nyummy/certbot/conf /opt/nyummy/certbot/www
 cp -r /opt/nyummy-src/deploy/prod/{compose.yml,nginx,scripts,cron,alloy} /opt/nyummy/
 chmod +x /opt/nyummy/scripts/*.sh
 ```
+
+`nginx/upstream.conf`(nginx가 요청을 보낼 색)와 `active-color`(지금 요청을 받는 색)는 저장소에 없고 `deploy.sh`가 만든다.
+그래서 설정을 다시 복사해도 지금 색이 덮어써지지 않는다.
 
 cron은 여기서 켜지 않는다. 전환 전(리허설)에 켜면 운영 데이터 사본을 대상으로 실제 푸시가 나가 사용자에게 중복으로 간다.
 전환 때 옛 Jenkins 배치를 끈 직후 켠다(아래 "5. 전환 때 cron 켜기").
@@ -131,8 +134,11 @@ docker compose exec -T nginx nginx -s reload
 3. SSM 문서 `nyummy-deploy`가 서버의 `deploy.sh`를 부르고, 끝나면 health와 스모크 E2E를 확인한다.
 
 - **되돌리기**: 같은 워크플로에 이전 태그를 넣는다. ECR은 최근 10개만 남기므로 그보다 오래된 이미지로는 되돌릴 수 없다.
-- health가 실패하면 `deploy.sh`가 직전 이미지로 되돌린다. 스모크가 실패하면 되돌리지 않고 실패로 끝나므로, 원인을 보고 사람이 정한다.
-- 배포할 때 API가 1분 안팎 끊긴다. 매시 정각과 20:00·23:40·23:50(배치)은 피한다.
+- API는 블루/그린으로 바꾼다. 쉬는 색(`active-color`가 아닌 색)에 새 API를 띄우고, 헬스 체크를 통과하면 nginx가 그 색으로 요청을 보낸다. 옛 색은 10초 뒤 멈추고, 처리 중인 요청은 최대 60초 기다린다.
+- 전환 전에 실패하면(헬스 체크, nginx 설정 오류, 중단) 새 API를 멈추고 직전 이미지로 Worker를 다시 띄운다. 요청은 계속 지금 색이 받는다.
+- 전환 뒤 스모크가 실패하면 되돌리지 않고 실패로 끝나므로, 원인을 보고 사람이 정한다.
+- 배포하는 동안 API는 끊기지 않지만 Worker가 1~2분 멈춘다(분석 작업은 DB 큐에 남는다). 배치가 옛 색에 걸리지 않게 매시 정각과 20:00·23:40·23:50은 피한다.
+- 어드민이 떠 있으면 API 두 개를 겹쳐 띄울 메모리가 모자라 `deploy.sh`가 시작하지 않는다. 먼저 어드민을 끈다.
 - 레포가 공개라 Actions 로그에 서버 로그를 남기지 않는다. 실패하면 Session Manager로 접속해 `docker compose logs`를 본다.
 - 이미지 배포는 서버의 `compose.yml`·nginx·cron·스크립트를 바꾸지 않는다. 이 파일을 바꿨으면 서버에 따로 복사한다(1장).
 
@@ -143,7 +149,7 @@ sudo /opt/nyummy/scripts/deploy.sh 602224368718.dkr.ecr.ap-northeast-2.amazonaws
 ```
 
 - 배포가 api를 바꾸기 전에 valkey가 떠 있는지 보고 없으면 먼저 띄운다(api는 `--no-deps`로 다시 만들어 의존을 따라 띄우지 않는다). 첫 배포는 직전 이미지가 없으므로 실패해도 되돌리지 않는다.
-- nginx는 인증서가 준비된 뒤 처음 한 번 띄우고 설정을 검사한다. 이후 배포는 api·worker만 바꾸고 nginx는 다시 읽기만 한다.
+- nginx는 인증서가 준비되고 첫 배포로 `nginx/upstream.conf`가 생긴 뒤 처음 한 번 띄우고 설정을 검사한다. 이후 배포는 api·worker만 바꾸고 nginx는 다시 읽기만 한다.
 
   ```bash
   cd /opt/nyummy && docker compose up -d nginx && docker compose exec -T nginx nginx -t
@@ -165,7 +171,8 @@ sudo /opt/nyummy/scripts/deploy.sh 602224368718.dkr.ecr.ap-northeast-2.amazonaws
 ```bash
 cd /opt/nyummy
 docker compose ps
-docker compose logs -f --tail 100 api
+cat active-color                              # 지금 요청을 받는 색(blue·green)
+docker compose logs -f --tail 100 "api-$(cat active-color)"
 journalctl -t nyummy-batch --since today      # 배치 결과
 /opt/nyummy/scripts/run-batch.sh meals/reminders "수동 실행"   # 배치를 손으로 돌릴 때
 ```
