@@ -74,7 +74,7 @@ jobs:
           output-credentials: true
           output-env-credentials: false
 
-      # SSM 문서 nyummy-deploy는 태그만 받아 서버의 deploy.sh를 부른다. health가 실패하면 deploy.sh가 직전 이미지로 되돌린다.
+      # SSM 문서 nyummy-deploy는 태그만 받아 서버의 deploy.sh를 부른다. 새 API가 health를 통과해야 전환하고, 실패하면 지금 API가 계속 요청을 받는다.
       - name: Deploy
         env:
           AWS_ACCESS_KEY_ID: ${{ steps.aws.outputs.aws-access-key-id }}
