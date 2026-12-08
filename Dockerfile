@@ -89,15 +89,21 @@ COPY --from=admin-web /admin-web/dist /app/admin-web
 # 기존 Java CA 목록을 보존하면서 RDS CA를 추가한 저장소
 COPY --from=certs /tmp/rds-cacerts /app/rds-cacerts
 
-RUN chown -R spring:spring app.jar rds-cacerts pyroscope.jar admin-web
+# diag: GC 로그와 JVM 오류 파일을 쓰는 곳. 운영 compose가 붙이는 볼륨은 처음 붙을 때 이 폴더의 소유자(spring)를 물려받는다.
+RUN mkdir diag \
+    && chown -R spring:spring app.jar rds-cacerts pyroscope.jar admin-web diag
 
 USER spring
 
 EXPOSE 8080
 
+# GC 로그와 오류 파일 옵션은 /app/diag를 만드는 이 이미지에 둔다. 폴더와 옵션이 늘 같이 다녀, 이 폴더가 없는
+# 옛 이미지는 운영 compose의 diag 볼륨이 붙어도 그곳에 쓰지 않으므로 뜬다. 힙 설정은 compose의 JDK_JAVA_OPTIONS로 준다.
 ENTRYPOINT ["java", \
     "-javaagent:/app/pyroscope.jar", \
     "--enable-native-access=ALL-UNNAMED", \
     "-Djavax.net.ssl.trustStore=/app/rds-cacerts", \
     "-Djavax.net.ssl.trustStorePassword=changeit", \
+    "-Xlog:gc*,gc+age=trace,safepoint:file=/app/diag/gc.log:time,uptime,level,tags:filecount=20,filesize=10m", \
+    "-XX:ErrorFile=/app/diag/hs_err_%p.log", \
     "-jar", "app.jar"]
