@@ -62,7 +62,8 @@ RUN awk '/-----BEGIN CERTIFICATE-----/ {n++} n > 0 {print > ("/tmp/rds-" n ".pem
 
 
 # 3단계: 실행
-FROM eclipse-temurin:25-jre
+# JRE가 아닌 JDK를 쓴다. 운영 컨테이너에서 jcmd, jps로 살아 있는 JVM의 옵션과 힙을 보기 위해서다.
+FROM eclipse-temurin:25-jdk
 WORKDIR /app
 
 RUN adduser --system --group spring
