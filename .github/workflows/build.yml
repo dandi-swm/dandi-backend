@@ -33,7 +33,7 @@ jobs:
       - name: Prepare image tag
         run: echo "IMAGE_TAG=${GITHUB_SHA::12}-${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
 
-      # 베이스 이미지(JDK·JRE·Node)를 매번 최신 보안 패치로 받는다.
+      # 베이스 이미지(JDK·Node)를 매번 최신 보안 패치로 받는다.
       - name: Build image
         run: docker build --pull -t "$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" .
 
