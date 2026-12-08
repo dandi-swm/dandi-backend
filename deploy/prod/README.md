@@ -137,6 +137,7 @@ docker compose exec -T nginx nginx -s reload
 - API는 블루/그린으로 바꾼다. 쉬는 색(`active-color`가 아닌 색)에 새 API를 띄우고, 헬스 체크를 통과하면 nginx가 그 색으로 요청을 보낸다. 옛 색은 10초 뒤 멈추고, 처리 중인 요청은 최대 60초 기다린다.
 - 전환 전에 실패하면(헬스 체크, nginx 설정 오류, 중단) 새 API를 멈추고 직전 이미지로 Worker를 다시 띄운다. 요청은 계속 지금 색이 받는다.
 - 전환 뒤 스모크가 실패하면 되돌리지 않고 실패로 끝나므로, 원인을 보고 사람이 정한다.
+- 배포 뒤 서버에서 `docker compose ps`로 worker가 `Up`인지 본다. `Restarting`이면 `docker logs nyummy-worker`로 원인을 본다. worker는 배포 스크립트가 띄운 뒤 확인하지 않는다.
 - 배포하는 동안 API는 끊기지 않지만 Worker가 1~2분 멈춘다(분석 작업은 DB 큐에 남는다). 배치가 옛 색에 걸리지 않게 매시 정각과 20:00·23:40·23:50은 피한다.
 - 어드민이 떠 있으면 API 두 개를 겹쳐 띄울 메모리가 모자라 `deploy.sh`가 시작하지 않는다. 먼저 어드민을 끈다.
 - 레포가 공개라 Actions 로그에 서버 로그를 남기지 않는다. 실패하면 Session Manager로 접속해 `docker compose logs`를 본다.
@@ -188,6 +189,66 @@ aws ssm start-session --target i-02ee7a298285249f2 \
 # 다 쓰면 서버에서
 docker compose --profile admin stop admin
 ```
+
+### JVM 진단
+
+앱 컨테이너(api-blue, api-green, worker, admin)에는 JDK가 들어 있어 `docker exec`로 jcmd를 쓴다. java는 컨테이너의 1번 프로세스다.
+GC 로그(`gc.log`)와 JVM 오류 파일을 `/app/diag`에 쓰라는 옵션은 이미지(`Dockerfile`의 `ENTRYPOINT`)에 있고, 힙 설정(`JDK_JAVA_OPTIONS`)은 `compose.yml`에 있다. 로그 옵션을 바꾸면 이미지 배포로 나가고, 힙 설정을 바꾸면 `compose.yml`을 서버에 복사한다.
+`compose.yml`이 서비스마다 따로 볼륨(`nyummy_diag-<서비스>`)을 `/app/diag`에 붙여서, 컨테이너를 새로 만들어도 파일이 남는다.
+볼륨은 이 서버의 디스크에만 있다. 서버를 바꾸거나 볼륨을 지우면 GC 로그도 사라진다.
+
+```bash
+cd /opt/nyummy
+C="nyummy-api-$(cat active-color)"                     # 요청을 받는 api. worker는 nyummy-worker, 어드민은 nyummy-admin
+
+docker stats --no-stream "$C"                          # jcmd 전에 메모리 사용량과 한도(MEM USAGE / LIMIT)
+docker exec "$C" jcmd 1 VM.flags                       # 적용된 JVM 옵션(힙 최대 MaxHeapSize, GC 종류, ErrorFile)
+docker exec "$C" jcmd 1 VM.command_line                # 넘긴 옵션(JDK_JAVA_OPTIONS와 ENTRYPOINT)
+docker exec "$C" jcmd 1 GC.heap_info                   # 힙 영역별 크기와 사용량
+docker exec "$C" jcmd 1 GC.class_histogram | head -30  # 무엇이 힙을 차지하나(클래스별 개수와 바이트). 전체 GC를 한 번 일으킨다
+docker exec "$C" jcmd 1 Thread.print > /tmp/threads.txt   # 스레드 상태
+```
+
+- jcmd는 한 번 띄울 때마다 컨테이너 메모리를 약 50~60MiB 더 쓰고 0.1초 안에 돌려준다(로컬 측정). 명령과 상관없이 jcmd를 띄우는 값이다.
+- 그래서 먼저 `docker stats --no-stream`으로 한도까지 남은 양을 본다. 100MiB가 안 남았으면 치지 않는다. 한도를 넘어 죽는다면 jcmd가 아니라 앱이 죽는다.
+
+GC 로그를 읽는다. 멈춘 컨테이너(쉬는 색 api)도 `docker cp`로 볼륨의 파일을 꺼낼 수 있다.
+
+```bash
+docker exec "$C" tail -f /app/diag/gc.log              # 떠 있는 컨테이너
+docker exec "$C" ls -lt /app/diag                      # 최근에 쓴 파일부터
+docker cp nyummy-api-green:/app/diag /tmp/diag-api-green   # 멈춘 색의 파일을 서버로 꺼낸다
+docker system df -v | grep diag                        # 볼륨마다 쓰는 디스크
+```
+
+- 파일이 10MB를 넘을 때와 JVM이 다시 뜰 때(배포, 재시작) 지금 파일이 `gc.log.00`~`gc.log.19` 중 다음 번호로 넘어간다. 서비스마다 `gc.log`까지 10MB 파일 21개(약 210MB, 네 서비스면 약 840MB)까지이고 그 뒤로는 가장 오래된 번호를 덮어쓰므로, 번호는 시간 순서가 아니다.
+- 다시 뜰 때마다 번호 하나를 쓰므로, 재시작이 되풀이되면 최근 21번 띄운 것까지 남고 그 앞의 기록은 덮인다.
+- `/app/diag`에 `gc.log`를 열 수 없으면 JVM이 뜨지 않고 `Error opening log file '/app/diag/gc.log'`로 죽는다(볼륨을 읽기 전용으로 붙여 확인).
+
+JVM 오류 파일은 JVM이 치명 오류(SIGSEGV 같은)로 스스로 죽을 때 생긴다.
+
+- 이름은 늘 `/app/diag/hs_err_1.log`다(java의 pid가 늘 1이다). 치명 오류가 다시 나면 앞의 파일을 덮어쓰므로, 생겼으면 바로 서버로 꺼낸다.
+- 컨테이너가 메모리 한도로 죽을 때(커널이 죽인다)와 Java 힙 부족 오류(`OutOfMemoryError`)로는 오류 파일이 생기지 않는다. 이때는 GC 로그가 죽기 전에 쓴 줄까지 남는다.
+
+일정 시간 기록(JFR)과 힙 덤프는 `/app/diag`에 떠서 서버로 꺼낸다.
+
+```bash
+df -h /                                                # 디스크에 힙 최대보다 넉넉히 남았나
+docker stats --no-stream "$C"                          # 메모리가 한도의 80% 아래인가
+docker exec "$C" jcmd 1 JFR.start name=diag duration=60s filename=/app/diag/recording.jfr   # 60초 뒤 파일이 생긴다
+docker exec "$C" jcmd 1 JFR.check                      # 돌고 있는 기록
+docker exec "$C" jcmd 1 GC.heap_dump /app/diag/heap.hprof
+
+docker cp "$C":/app/diag/recording.jfr /tmp/           # 서버로 꺼낸다
+docker cp "$C":/app/diag/heap.hprof /tmp/
+docker exec "$C" rm /app/diag/recording.jfr /app/diag/heap.hprof   # 꺼낸 뒤 컨테이너의 것을 지운다
+rm /tmp/recording.jfr /tmp/heap.hprof                  # 다 본 뒤 서버의 것도 지운다
+```
+
+- api의 힙은 요청을 받는 색에서만 볼 수 있다. 쉬는 색은 평소 멈춰 있고, 띄우면 다른 JVM이라 보려던 힙이 아니다.
+- 힙 덤프와 `GC.class_histogram`은 전체 GC를 일으켜 뜨는 동안 요청이 멈춘다(로컬에서 힙 139MB에 0.4초, 힙이 크면 더 길다). 요청이 적을 때 뜬다.
+- 뜨기 전에 디스크와 함께 메모리가 한도의 80% 아래인지 본다. 힙 덤프는 힙 사용량만큼 또는 그보다 큰 파일이 생기고(로컬에서 힙 139MB에 257MB 파일), 힙 최대는 api 약 1GB, worker 약 1.25GB다.
+- 힙 덤프에는 사용자 데이터와 토큰이 그대로 들어 있다. 비밀값처럼 다루고 다 본 뒤 지운다.
 
 ## 5. cron 켜기
 

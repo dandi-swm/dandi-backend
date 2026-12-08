@@ -6,9 +6,12 @@
 #   active-color : 지금 요청을 받는 API 색(blue·green). scripts/deploy.sh가 적는다.
 #   .env.prod  : 컨테이너 환경 변수(비밀값 포함, 권한 600). .env.prod.example 참고.
 #
-# 메모리 상한은 운영 ECS 작업과 맞췄다(힙은 상한의 65%, JAVA_TOOL_OPTIONS).
+# 메모리 상한은 운영 ECS 작업과 맞췄다(힙은 상한의 65%, JDK_JAVA_OPTIONS).
 #   api 1536m + worker 1920m + valkey 256m + nginx 64m + alloy 320m. 상한의 합이 4GB를 넘지만
 #   실사용은 api 약 0.9GB, worker 약 1.05GB라 평소 여유가 있고, 튈 때를 대비해 swap 2GB를 둔다.
+# JVM 옵션은 java 실행 파일만 읽는 JDK_JAVA_OPTIONS로 준다. JAVA_TOOL_OPTIONS는 컨테이너 안의 jcmd, jps도 읽어 앱의 옵션을 같이 받는다.
+# GC 로그(gc.log)와 JVM 오류 파일을 /app/diag에 쓰라는 옵션은 이미지(Dockerfile의 ENTRYPOINT)에 있고, 여기서는 서비스마다 볼륨(diag-<서비스>)만 붙인다.
+#   볼륨이 없으면 컨테이너 안에 쓰고 컨테이너를 새로 만들 때 사라진다. GC 로그는 서비스마다 10MB 파일 21개(약 210MB)까지 돌려 쓴다.
 # API는 api-blue와 api-green 중 하나만 평소에 떠 있고, 배포하는 동안만 둘 다 뜬다(블루/그린).
 # API와 Worker를 나눠 두어 배포 때 Worker를 먼저 멈추면 API 두 개를 잠깐 겹쳐 띄울 메모리가 남는다.
 name: nyummy
@@ -29,7 +32,7 @@ x-app: &app
 
 x-app-environment: &app-environment
   SPRING_PROFILES_ACTIVE: prod
-  JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=65.0"
+  JDK_JAVA_OPTIONS: "-XX:MaxRAMPercentage=65.0"
   AWS_REGION: ap-northeast-2
   MYSQL_PORT: "3306"
   MYSQL_DB: nyummy
@@ -65,12 +68,16 @@ services:
     container_name: nyummy-api-blue
     ports:
       - "127.0.0.1:8081:8080"
+    volumes:
+      - diag-api-blue:/app/diag
 
   api-green:
     <<: *api
     container_name: nyummy-api-green
     ports:
       - "127.0.0.1:8082:8080"
+    volumes:
+      - diag-api-green:/app/diag
 
   worker:
     <<: *app
@@ -82,6 +89,8 @@ services:
       MANAGEMENT_OPENTELEMETRY_RESOURCEATTRIBUTES_SERVICE_NAME: nyummy-worker
       PYROSCOPE_AGENT_ENABLED: "true"
       PYROSCOPE_LABELS: deployment.environment=prod,role=worker
+    volumes:
+      - diag-worker:/app/diag
     # 처리 중인 분석을 기다리는 시간(app.worker.shutdown-timeout 40s)보다 길게. 운영 ECS stopTimeout과 같다.
     stop_grace_period: 60s
     deploy:
@@ -105,6 +114,8 @@ services:
       SPRING_APPLICATION_JSON: '{"spring": {"mail": {"properties": {"mail.smtp.localhost": "nyummy.co.kr"}}}}'
     ports:
       - "127.0.0.1:18080:8080"
+    volumes:
+      - diag-admin:/app/diag
     deploy:
       resources:
         limits:
@@ -219,3 +230,7 @@ services:
 volumes:
   valkey-data:
   alloy-data:
+  diag-api-blue:
+  diag-api-green:
+  diag-worker:
+  diag-admin:
