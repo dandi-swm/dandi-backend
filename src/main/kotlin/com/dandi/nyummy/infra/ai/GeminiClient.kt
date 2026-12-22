@@ -67,7 +67,7 @@ class GeminiClient(
 
         val response = try {
             createRestClient(timeout).post()
-                .uri("/v1/publishers/google/models/{model}:generateContent", model)
+                .uri("/v1beta/models/{model}:generateContent", model)
                 .header("x-goog-api-key", aiProperties.apiKey)
                 .body(requestBody)
                 .retrieve()

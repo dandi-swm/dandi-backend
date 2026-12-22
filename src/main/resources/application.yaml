@@ -280,7 +280,7 @@ app:
     api-key: ${GEMINI_API_KEY}
     # 모델은 호출마다 따로 두고 환경 변수로 바꾼다. 한 호출의 모델만 바꿔 비교하거나, 모델이 은퇴할 때 빌드 없이 옮길 수 있다.
     # 환경 변수가 없으면 아래 기본값을 쓴다.
-    model: ${AI_MODEL:gemini-3.6-flash}
+    model: ${AI_MODEL:gemini-3.5-flash-lite}
     # 식사 인식 v2의 음식 인식(사진 → 입력 유형·대표 이름·음식 줄)에 쓰는 모델.
     # 식사 기록 요청 안에서 응답 기한을 두고 부르므로 응답이 빠른 모델을 쓴다.
     recognition-model: ${AI_RECOGNITION_MODEL:gemini-3.5-flash-lite}
@@ -290,7 +290,7 @@ app:
     photo-nutrition-model: ${AI_PHOTO_NUTRITION_MODEL:gemini-3.5-flash-lite}
     # 식사 인식 v2에서 영양 계산이 처음 끝났을 때 고양이 코멘트를 쓰는 모델. 글만 넣는 호출이고 Worker가 부른다.
     cat-comment-model: ${AI_CAT_COMMENT_MODEL:gemini-3.5-flash-lite}
-    base-url: "https://aiplatform.googleapis.com"
+    base-url: "https://generativelanguage.googleapis.com"
     connect-timeout: 5s
     read-timeout: 30s
     # task당 Gemini 동시 호출 상한. 실사용 100 TPS(식사 기록 6.33건/s, 한 task 60%) × Stub 지연 p95 약 10.4초 ≈ 40 + 여유

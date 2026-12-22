@@ -52,7 +52,7 @@ class GeminiNutritionAnalysisClientTest {
         maxConnections = 1,
         connectionRequestTimeout = Duration.ofSeconds(1),
     )
-    private val generateContentUrl = "https://gemini.test/v1/publishers/google/models/gemini-test:generateContent"
+    private val generateContentUrl = "https://gemini.test/v1beta/models/gemini-test:generateContent"
 
     private val restClientBuilder = RestClient.builder().baseUrl(aiProperties.baseUrl)
     private val server = MockRestServiceServer.bindTo(restClientBuilder).build()
