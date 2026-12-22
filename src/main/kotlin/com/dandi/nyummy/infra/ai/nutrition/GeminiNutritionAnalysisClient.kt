@@ -167,7 +167,7 @@ class GeminiNutritionAnalysisClient(
 
         val response = try {
             restClient.post()
-                .uri("/v1/publishers/google/models/{model}:generateContent", aiProperties.model)
+                .uri("/v1beta/models/{model}:generateContent", aiProperties.model)
                 .header("x-goog-api-key", aiProperties.apiKey)
                 .body(requestBody)
                 .retrieve()

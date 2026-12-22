@@ -17,7 +17,7 @@ class WorkerConfigTest {
         namedNutritionModel = "gemini-named-nutrition-test",
         photoNutritionModel = "gemini-photo-nutrition-test",
         catCommentModel = "gemini-cat-comment-test",
-        baseUrl = "https://aiplatform.googleapis.com",
+        baseUrl = "https://generativelanguage.googleapis.com",
         connectTimeout = Duration.ofSeconds(5),
         readTimeout = Duration.ofSeconds(30),
         maxConnections = maxConnections,
