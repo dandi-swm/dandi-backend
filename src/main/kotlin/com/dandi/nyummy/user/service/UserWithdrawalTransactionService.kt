@@ -1,6 +1,8 @@
 package com.dandi.nyummy.user.service
 
 import com.dandi.nyummy.auth.repository.RefreshTokenRepository
+import com.dandi.nyummy.cutscene.repository.CutsceneBundleRewardRepository
+import com.dandi.nyummy.cutscene.repository.UserCutsceneRepository
 import com.dandi.nyummy.exception.BusinessException
 import com.dandi.nyummy.exception.errorcode.UserErrorCode
 import com.dandi.nyummy.inquiry.repository.InquiryRepository
@@ -23,6 +25,8 @@ class UserWithdrawalTransactionService(
     private val deviceTokenRepository: DeviceTokenRepository,
     private val inquiryRepository: InquiryRepository,
     private val pushHistoryRepository: PushHistoryRepository,
+    private val userCutsceneRepository: UserCutsceneRepository,
+    private val cutsceneBundleRewardRepository: CutsceneBundleRewardRepository,
 ) {
     @Transactional
     fun withdrawUser(userId: Long) {
@@ -42,5 +46,7 @@ class UserWithdrawalTransactionService(
         deviceTokenRepository.deleteByUserId(userId)
         inquiryRepository.deleteByUserId(userId)
         pushHistoryRepository.deleteByUserId(userId)
+        userCutsceneRepository.deleteByUserId(userId)
+        cutsceneBundleRewardRepository.deleteByUserId(userId)
     }
 }
