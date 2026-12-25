@@ -6,6 +6,7 @@ import com.dandi.nyummy.exception.errorcode.CatErrorCode
 import com.dandi.nyummy.exception.errorcode.CdnErrorCode
 import com.dandi.nyummy.exception.errorcode.CoinErrorCode
 import com.dandi.nyummy.exception.errorcode.CommonErrorCode
+import com.dandi.nyummy.exception.errorcode.CutsceneErrorCode
 import com.dandi.nyummy.exception.errorcode.EmailErrorCode
 import com.dandi.nyummy.exception.errorcode.InquiryErrorCode
 import com.dandi.nyummy.exception.errorcode.InternalErrorCode
@@ -37,6 +38,7 @@ annotation class ApiErrorCodes(
     val cdn: Array<CdnErrorCode> = [],
     val coin: Array<CoinErrorCode> = [],
     val common: Array<CommonErrorCode> = [],
+    val cutscene: Array<CutsceneErrorCode> = [],
     val email: Array<EmailErrorCode> = [],
     val inquiry: Array<InquiryErrorCode> = [],
     val internal: Array<InternalErrorCode> = [],

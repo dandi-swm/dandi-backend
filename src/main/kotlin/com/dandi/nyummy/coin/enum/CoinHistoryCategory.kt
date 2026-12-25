@@ -24,4 +24,7 @@ enum class CoinHistoryCategory {
 
     /** 리포트 구매 환불(취소·생성 실패). sourceId = report_purchase_refunds.id */
     REPORT_PURCHASE_REFUND,
+
+    /** 컷신 도감 묶음 보상. sourceId = cutscene_bundle_rewards.id */
+    CUTSCENE_BUNDLE_REWARD,
 }
