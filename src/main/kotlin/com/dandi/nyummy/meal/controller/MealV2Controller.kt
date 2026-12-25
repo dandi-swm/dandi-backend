@@ -1,9 +1,15 @@
 package com.dandi.nyummy.meal.controller
 
 import com.dandi.nyummy.config.openapi.ApiErrorCodes
+import com.dandi.nyummy.cutscene.dto.MealCutsceneResponse
 import com.dandi.nyummy.exception.errorcode.AuthErrorCode
+import com.dandi.nyummy.exception.errorcode.CommonErrorCode
+import com.dandi.nyummy.exception.errorcode.CutsceneErrorCode
 import com.dandi.nyummy.exception.errorcode.MealErrorCode
 import com.dandi.nyummy.exception.errorcode.S3ErrorCode
+import com.dandi.nyummy.header.CommonHeader
+import com.dandi.nyummy.header.CurrentCommonHeader
+import com.dandi.nyummy.header.toZoneId
 import com.dandi.nyummy.language.CurrentLanguage
 import com.dandi.nyummy.language.enum.Language
 import com.dandi.nyummy.meal.dto.CreateAnalysisFeedbackRequest
@@ -17,6 +23,7 @@ import com.dandi.nyummy.meal.dto.UpdateMealFoodRequest
 import com.dandi.nyummy.meal.dto.UpdateMealFoodsRequest
 import com.dandi.nyummy.meal.dto.UpdateMealNameRequest
 import com.dandi.nyummy.meal.service.AnalysisFeedbackService
+import com.dandi.nyummy.meal.service.MealCutsceneService
 import com.dandi.nyummy.meal.service.MealService
 import com.dandi.nyummy.security.AuthUser
 import com.dandi.nyummy.security.CurrentUser
@@ -48,6 +55,7 @@ import org.springframework.web.bind.annotation.RestController
 class MealV2Controller(
     private val mealService: MealService,
     private val analysisFeedbackService: AnalysisFeedbackService,
+    private val mealCutsceneService: MealCutsceneService,
 ) {
 
     @Operation(
@@ -97,7 +105,8 @@ class MealV2Controller(
         description = "v1 응답에 analysisVersion(V1·V2)과 음식 줄(foods)을 더했다. " +
             "V1 식사, 아직 인식 중인 식사, 음식이 아닌 식사는 foods가 null이다. " +
             "음식 줄의 영양과 iconId는 계산 전이면 null이고, 맨 위 줄(대표 음식)의 아이콘이 식사 iconId다. " +
-            "고양이 한마디(catComment)는 처음 계산이 끝날 때 한 번만 만들고 바뀌지 않는다.",
+            "고양이 한마디(catComment)는 처음 계산이 끝날 때 한 번만 만들고 바뀌지 않는다. " +
+            "canClaimCutscene은 이 식사로 컷신을 새로 받을 수 있는지다.",
     )
     @ApiErrorCodes(meal = [MealErrorCode.MEAL_NOT_FOUND], auth = [AuthErrorCode.FORBIDDEN])
     @GetMapping("/{mealId}")
@@ -150,6 +159,31 @@ class MealV2Controller(
         @Valid @RequestBody request: UpdateMealFoodsRequest,
         @CurrentLanguage language: Language,
     ): MealStatusResponse = mealService.updateMealFoodsV2(user.userId, mealId, request, language)
+
+    @Operation(
+        summary = "컷신 받기",
+        description = "이 식사로 컷신을 하나 받는다. 요청 본문은 없다. 서버가 뽑아 도감에 남기고, 앱은 cutsceneId를 재생한다. " +
+            "시각과 요일은 받은 때가 아니라 식사를 기록한 때를 X-Timezone-Id의 시간대로 바꿔 정한다. " +
+            "X-Timezone-Id가 없거나 잘못된 값이면 Asia/Seoul로 정한다. " +
+            "한 식사는 한 번만 받는다. 다시 부르면 처음 받은 컷신을 준다(cutsceneId·bundleId·isFirst가 처음과 같다). " +
+            "처음 만난 컷신이었으면 모은 수도 그때 값이고, 이미 가진 컷신이었으면 지금 값이다. " +
+            "isFirst는 이 식사로 처음 만났는지, isBundleCompleted는 처음 만나 그 묶음을 다 모았는지다. " +
+            "진행 수 4개(bundleCollectedCount·bundleTotalCount·collectedCount·totalCount)는 이번 컷신까지 포함한다. " +
+            "아직 받지 않은 v2 식사 중 WAITING·ANALYZING·COMPLETED만 받을 수 있다. " +
+            "이 기능을 배포하기 전에 기록한 식사와 v1 식사는 받을 수 없다.",
+    )
+    @ApiErrorCodes(
+        meal = [MealErrorCode.MEAL_NOT_FOUND],
+        auth = [AuthErrorCode.FORBIDDEN],
+        cutscene = [CutsceneErrorCode.CUTSCENE_NOT_CLAIMABLE],
+        common = [CommonErrorCode.REQUEST_CONFLICT],
+    )
+    @PostMapping("/{mealId}/cutscene")
+    fun claimMealCutscene(
+        @CurrentUser user: AuthUser,
+        @Parameter(description = "식사 ID") @PathVariable("mealId") mealId: Long,
+        @CurrentCommonHeader commonHeader: CommonHeader,
+    ): MealCutsceneResponse = mealCutsceneService.claimMealCutscene(user.userId, mealId, commonHeader.toZoneId())
 
     @Operation(
         summary = "음식 줄 수정 v2",
