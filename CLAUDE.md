@@ -174,6 +174,9 @@
 
 - 식사로 받아 재생하는 짧은 장면 `Cutscene`(`cutsceneId`, 숫자 id), 컷신 묶음 `CutsceneBundle`(`bundleId`, 문자열 id, Group·Chapter·Set 금지)
 - 묶음을 시간대보다 먼저 뽑는 확률 `pickRate`(Rate 규칙의 0~100), 그 시간대에 평소 묶음과 섞어 고르는지 `isEverydayMixed`, 한 편만 나오는 요일 `daysOfWeek`
+- 사용자가 만난 컷신 `UserCutscene`(테이블 `user_cutscenes`, Unlock·Owned 금지 — 보유 아이템 `OwnedRoomItem`과 다른 것), 처음 만난 시각 `firstMetAt`, 상세를 연 시각 `viewedAt`(NEW 표시는 `isNew`)
+- 사용자가 컷신을 모아 보는 도감 `CutsceneCollection`(경로 `cutscene-collection`, Album·Book 금지)
+- 묶음을 다 모아 받는 보상 `CutsceneBundleReward`(받기는 `claim`, 우편 보상 `Reward`와 다른 것), 받을 수 있는지 `CutsceneBundleRewardStatus`(`rewardStatus`)
 - 아직 못 만난 칸의 안내 글 `lockedDescription`(Hint 금지 — `NutritionHint`와 겹친다)
 
 ### 스트릭
