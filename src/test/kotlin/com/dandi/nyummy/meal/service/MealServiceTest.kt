@@ -1,5 +1,6 @@
 package com.dandi.nyummy.meal.service
 
+import com.dandi.nyummy.cutscene.service.CutsceneService
 import com.dandi.nyummy.exception.BusinessException
 import com.dandi.nyummy.exception.errorcode.AuthErrorCode
 import com.dandi.nyummy.exception.errorcode.CommonErrorCode
@@ -100,6 +101,7 @@ class MealServiceTest {
     private val mealFoodService = mockk<MealFoodService>()
     private val random = mockk<Random>()
     private val mailService = mockk<MailService>()
+    private val cutsceneService = mockk<CutsceneService>()
 
     private val mealService = MealService(
         mealRepository = mealRepository,
@@ -132,12 +134,14 @@ class MealServiceTest {
         mealFoodService = mealFoodService,
         random = random,
         mailService = mailService,
+        cutsceneService = cutsceneService,
     )
 
     private val savedMeal = slot<Meal>()
 
     init {
         every { mealRepository.existsByImageKey(imageKey) } returns false
+        every { cutsceneService.createTutorialUserCutscene(any()) } just Runs
         every { mealAttemptService.validateDailyCount(userId) } just Runs
         every { mealAttemptService.validateCapturedAt(userId, any()) } just Runs
         // 굴린 값 85는 골드(80~99), 골드 범위(350~500)에서 412코인을 뽑는다.
