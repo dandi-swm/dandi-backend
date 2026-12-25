@@ -68,8 +68,8 @@
 | 세션을 유지한 토큰 교체 | rotate | replace, swap, renew |
 | 탈퇴 | withdraw | leave, quit, deactivate, resign, signout |
 | 익명화 | anonymize | mask, scrub, pseudonymize(가명처리는 다른 개념) |
-| 보상 받기 | claim | receive, accept, collect(수집 뜻의 collect는 그대로) |
-| 큐의 작업을 잠가 가져가기 | lease | claim(보상 받기 전용), pick(후보 중 선택) |
+| 보상·컷신 받기 | claim | receive, accept, collect(수집 뜻의 collect는 그대로) |
+| 큐의 작업을 잠가 가져가기 | lease | claim(보상·컷신 받기 전용), pick(후보 중 선택) |
 | 시도를 쓰고 대기로 되돌리기 / 시작하지 못한 작업을 번호까지 되돌리기 | retry / cancel | release, undo. 처리 중일 수 있는 작업에는 cancel 금지(번호가 다시 쓰여 늦게 끝난 Worker를 가려내지 못한다). 예외는 설정 오류로 거부된 작업뿐(시도 횟수를 쓰지 않으려고 이 위험을 감수한다) |
 | 관측 종료 | stop | end, finish, close. 시작은 Observation API의 `start()` |
 
@@ -175,6 +175,7 @@
 - 식사로 받아 재생하는 짧은 장면 `Cutscene`(`cutsceneId`, 숫자 id), 컷신 묶음 `CutsceneBundle`(`bundleId`, 문자열 id, Group·Chapter·Set 금지)
 - 묶음을 시간대보다 먼저 뽑는 확률 `pickRate`(Rate 규칙의 0~100), 그 시간대에 평소 묶음과 섞어 고르는지 `isEverydayMixed`, 한 편만 나오는 요일 `daysOfWeek`
 - 사용자가 만난 컷신 `UserCutscene`(테이블 `user_cutscenes`, Unlock·Owned 금지 — 보유 아이템 `OwnedRoomItem`과 다른 것), 처음 만난 시각 `firstMetAt`, 상세를 연 시각 `viewedAt`(NEW 표시는 `isNew`)
+- 컷신을 받을 수 있는 식사로 기록했는지 `isCutsceneEligible`(프로모션 대상 `Eligible`과 다른 것), 지금 받을 수 있는지 `canClaimCutscene`, 식사로 받은 컷신 `MealCutscene`(`claimMealCutscene`)
 - 사용자가 컷신을 모아 보는 도감 `CutsceneCollection`(경로 `cutscene-collection`, Album·Book 금지)
 - 도감에서 그 컷신을 만났는지 `isCollected`(`firstMetAt` 있음), 만난 컷신 수 `collectedCount`
 - 묶음을 다 모아 받는 보상 `CutsceneBundleReward`(받기는 `claim`, 우편 보상 `Reward`와 다른 것), 받을 수 있는지 `CutsceneBundleRewardStatus`(`rewardStatus`)
