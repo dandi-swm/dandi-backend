@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 class CacheConfig {
     @Bean
     fun cacheManager(): CacheManager {
-        val cacheManager = CaffeineCacheManager("icons", "catAnimations")
+        val cacheManager = CaffeineCacheManager("icons", "catAnimations", "cutscenes")
         cacheManager.setCaffeine(
             Caffeine.newBuilder()
                 .expireAfterWrite(1, TimeUnit.HOURS)
