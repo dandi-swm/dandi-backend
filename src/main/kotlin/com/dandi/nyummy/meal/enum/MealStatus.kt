@@ -22,5 +22,8 @@ enum class MealStatus {
         // 음식 목록을 고쳐 보낼 수 있는 상태. 사용자의 확인을 기다리는 식사와 계산이 끝난 식사다.
         // 인식 중인 식사와 실패한 식사는 목록이 없고, 계산을 기다리거나 계산 중인 식사는 끝날 때까지 고칠 수 없다.
         val MEAL_FOOD_UPDATABLE_STATUSES = setOf(CONFIRMING, COMPLETED)
+
+        // 컷신을 받을 수 있는 상태. 음식 목록을 보낸 직후의 식사는 대부분 WAITING이라 계산이 끝나기 전에도 받는다.
+        val CUTSCENE_CLAIMABLE_STATUSES = setOf(WAITING, ANALYZING, COMPLETED)
     }
 }

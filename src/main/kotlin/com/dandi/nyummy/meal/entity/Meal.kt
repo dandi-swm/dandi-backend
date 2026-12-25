@@ -43,6 +43,10 @@ class Meal(
     @Enumerated(EnumType.STRING)
     @Column(name = "analysis_version", length = 10)
     val analysisVersion: MealAnalysisVersion? = null,
+
+    // 컷신을 받을 수 있는 식사로 기록했는지. v2 식사를 만들 때만 true다. v1 식사와 V0.66 전에 만든 식사는 false.
+    @Column(name = "is_cutscene_eligible", nullable = false)
+    val isCutsceneEligible: Boolean = false,
 ) {
 
     @Id
@@ -80,6 +84,10 @@ class Meal(
     @Column(name = "input_category", length = 30)
     var inputCategory: MealInputCategory? = null
 
+    // 이 식사로 받은 컷신. 한 식사에 한 번만 받으므로 재분석해도 지우지 않는다. 받지 않았으면 null.
+    @Column(name = "cutscene_id")
+    var cutsceneId: Long? = null
+
     @CreatedDate
     @Column(name = "created_at", nullable = false)
     var createdAt: Instant = Instant.now()
@@ -90,6 +98,10 @@ class Meal(
 
     @Column(name = "deleted_at")
     var deletedAt: Instant? = null
+
+    /** 지금 컷신을 새로 받을 수 있는지. 상세 응답과 받기 API가 같이 쓴다. */
+    val canClaimCutscene: Boolean
+        get() = isCutsceneEligible && cutsceneId == null && status in MealStatus.CUTSCENE_CLAIMABLE_STATUSES
 
     fun updateAnalysisResult(analysisResult: NutritionAnalysisResult) {
         this.name = analysisResult.name
@@ -139,6 +151,10 @@ class Meal(
 
     fun updateCatComment(catComment: String) {
         this.catComment = catComment
+    }
+
+    fun updateCutsceneId(cutsceneId: Long) {
+        this.cutsceneId = cutsceneId
     }
 
     fun updateDeletedAt(deletedAt: Instant) {

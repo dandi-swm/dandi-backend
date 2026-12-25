@@ -46,6 +46,7 @@ fun CreateMealRequest.toEntity(userId: Long, mealAt: Instant, imageKey: String, 
     mealAt = mealAt,
     userId = userId,
     analysisVersion = MealAnalysisVersion.V2,
+    isCutsceneEligible = true,
 ).apply {
     when (outcome) {
         is MealRecognitionOutcome.Recognized -> {
@@ -168,6 +169,7 @@ fun Meal.toMealV2Response(imageUrl: String, canCreateAnalysisFeedback: Boolean, 
         catComment = this.catComment,
         iconId = this.iconId,
         foods = mealFoods.takeIf { it.isNotEmpty() }?.map { it.toMealFoodResponse() },
+        canClaimCutscene = this.canClaimCutscene,
     )
 
 fun Meal.toMealResponse(imageUrl: String, canCreateAnalysisFeedback: Boolean) = MealResponse(
