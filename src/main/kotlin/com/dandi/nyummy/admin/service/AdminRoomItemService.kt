@@ -29,7 +29,7 @@ import org.springframework.web.multipart.MultipartFile
 /**
  * 어드민의 마이룸 아이템(상품) 관리. 상품 정의는 items, 마이룸 전용 속성(카테고리)은 room_items에 있다.
  *
- * 이미지는 `items/{itemId}.png`에 두고, 앱은 CDN 주소에 이 경로를 붙여 URL을 조립한다.
+ * 이미지는 `items/{itemId}.webp`에 두고, 앱은 CDN 주소에 이 경로를 붙여 URL을 조립한다.
  */
 @Service
 @ConditionalOnAdminEnabled
@@ -59,7 +59,7 @@ class AdminRoomItemService(
     )
 
     /**
-     * 마이룸 아이템(items + room_items)을 만들고 이미지를 `items/{itemId}.png`에 올린다.
+     * 마이룸 아이템(items + room_items)을 만들고 이미지를 `items/{itemId}.webp`에 올린다.
      *
      * 행을 먼저 만들어 id를 받아야 객체 키가 정해진다. 업로드가 실패하면 만든 행을 지워 이미지 없는 아이템이
      * 남지 않게 한다. 새 키라 CDN 무효화는 필요 없다.
@@ -69,7 +69,7 @@ class AdminRoomItemService(
      * @param name 아이템 이름. 앞뒤 공백을 다듬어 저장하고 중복도 다듬은 값으로 검사한다
      * @param price null이면 상점에서 팔지 않는 아이템(보상 전용)
      * @throws BusinessException [S3ErrorCode.FILE_SIZE_EXCEEDED] 비었거나 5MB를 넘을 경우
-     * @throws BusinessException [S3ErrorCode.UNSUPPORTED_CONTENT_TYPE] PNG가 아닐 경우
+     * @throws BusinessException [S3ErrorCode.UNSUPPORTED_CONTENT_TYPE] WebP가 아닐 경우
      * @throws BusinessException [AdminErrorCode.DUPLICATE_ROOM_ITEM_NAME] 같은 이름의 아이템이 이미 있을 경우
      * @throws BusinessException [S3ErrorCode.OBJECT_UPLOAD_FAILED] S3 업로드에 실패한 경우
      */
@@ -127,7 +127,7 @@ class AdminRoomItemService(
     }
 
     /**
-     * 마이룸 아이템 이미지를 바꾼다. 같은 키(`items/{itemId}.png`)에 덮어쓰고 CDN 캐시를 버린다.
+     * 마이룸 아이템 이미지를 바꾼다. 같은 키(`items/{itemId}.webp`)에 덮어쓰고 CDN 캐시를 버린다.
      *
      * DB는 바뀌지 않는다. 옛 이미지는 버킷 버전 관리로 이전 버전에 남는다. CDN은 무효화가 엣지에 반영되면
      * (보통 수 초~수 분) 새 이미지를 내려주지만, 이미 받아 둔 기기는 Cache-Control max-age(1시간)가 지나야 다시 받는다.
@@ -137,7 +137,7 @@ class AdminRoomItemService(
      *
      * @throws BusinessException [AdminErrorCode.ROOM_ITEM_NOT_FOUND] 아이템이 없거나 마이룸 아이템이 아닐 경우
      * @throws BusinessException [S3ErrorCode.FILE_SIZE_EXCEEDED] 비었거나 5MB를 넘을 경우
-     * @throws BusinessException [S3ErrorCode.UNSUPPORTED_CONTENT_TYPE] PNG가 아닐 경우
+     * @throws BusinessException [S3ErrorCode.UNSUPPORTED_CONTENT_TYPE] WebP가 아닐 경우
      * @throws BusinessException [S3ErrorCode.OBJECT_UPLOAD_FAILED] S3 업로드에 실패한 경우(아무것도 바뀌지 않음)
      * @throws BusinessException [CdnErrorCode.INVALIDATION_FAILED] CDN 무효화에 실패한 경우(S3는 바뀜)
      */

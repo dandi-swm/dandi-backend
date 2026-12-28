@@ -139,7 +139,7 @@ class AdminProductServiceTest {
 
         assertEquals("돔 침대", savedProduct.captured.name)
         assertEquals(productId, response.productId)
-        assertEquals("https://cdn.test.com/items/11.png", response.imageUrl)
+        assertEquals("https://cdn.test.com/items/11.webp", response.imageUrl)
         assertEquals(listOf(11L), response.items.map { it.itemId })
         assertEquals(650, response.items.single().listPrice)
         val savedItem = savedProductItems.captured.single()
@@ -309,7 +309,7 @@ class AdminProductServiceTest {
 
         assertEquals(listOf(102L, productId), response.products.map { it.productId })
         assertEquals(listOf(21L, 22L), response.products[0].items.map { it.itemId })
-        assertEquals("https://cdn.test.com/items/22.png", response.products[0].imageUrl)
+        assertEquals("https://cdn.test.com/items/22.webp", response.products[0].imageUrl)
         assertEquals(listOf(11L), response.products[1].items.map { it.itemId })
     }
 }

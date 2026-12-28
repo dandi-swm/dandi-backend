@@ -58,13 +58,13 @@ class AdminShopBannerServiceTest {
         adminProperties = AdminProperties(cdnBaseUrl = "https://cdn.test.com"),
     )
 
-    private val image = MockMultipartFile("image", "banner.png", "image/png", byteArrayOf(1, 2, 3))
+    private val image = MockMultipartFile("image", "banner.webp", "image/webp", byteArrayOf(1, 2, 3))
     private val uploadedKey = slot<String>()
     private val savedBanner = slot<ShopBanner>()
 
     init {
         every { adminImageValidator.validateImage(any(), any()) } just Runs
-        coEvery { s3StorageClient.uploadObject(capture(uploadedKey), any(), any(), any()) } just Runs
+        coEvery { s3StorageClient.uploadObject(capture(uploadedKey), any(), "image/webp", any()) } just Runs
         every { promotionRepository.findByIdOrNull(promotionId) } returns promotion()
         every { shopBannerRepository.save(capture(savedBanner)) } answers {
             firstArg<ShopBanner>().also { ReflectionTestUtils.setField(it, "id", bannerId) }
@@ -138,7 +138,7 @@ class AdminShopBannerServiceTest {
         val response = adminShopBannerService.createShopBanner(adminId, createRequest(), image)
 
         assertTrue(uploadedKey.captured.startsWith("shop-banners/"))
-        assertTrue(uploadedKey.captured.endsWith(".png"))
+        assertTrue(uploadedKey.captured.endsWith(".webp"))
         assertEquals(uploadedKey.captured, savedBanner.captured.imageKey)
         assertEquals("첫 구매 혜택", savedBanner.captured.title)
         assertEquals(adminId, savedBanner.captured.adminId)

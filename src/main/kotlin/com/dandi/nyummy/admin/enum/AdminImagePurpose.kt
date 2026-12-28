@@ -23,12 +23,13 @@ enum class AdminImagePurpose(
     ICON("icons", 512 * 1024, "image/png", "png"),
 
     // 마이룸 전용 경로가 아니라 아이템 공통 경로를 쓴다. items가 모든 아이템(이후 고양이 치장 포함)의 공통 부모라
-    // id가 겹치지 않고, 우편은 아이템 종류를 모른 채 items/{itemId}.png로 조립하기 때문이다.
-    ROOM_ITEM("items", 5 * 1024 * 1024, "image/png", "png"),
+    // id가 겹치지 않고, 우편은 아이템 종류를 모른 채 items/{itemId}.webp로 조립하기 때문이다.
+    // 앱은 2.2.6부터 .webp를 먼저 받으므로 WebP만 올린다. 그 아래 버전은 강제 업데이트로 막혀 있다.
+    ROOM_ITEM("items", 5 * 1024 * 1024, "image/webp", "webp"),
 
     // 이미지를 바꿀 때 같은 키에 덮어쓰지 않고 새 키에 올린다. URL이 바뀌니 CDN 무효화가 필요 없고,
     // 기기에 1시간 남는 옛 이미지 캐시도 피한다. 옛 키는 이전 배너 기록이라 지우지 않는다.
-    SHOP_BANNER("shop-banners", 5 * 1024 * 1024, "image/png", "png"),
+    SHOP_BANNER("shop-banners", 5 * 1024 * 1024, "image/webp", "webp"),
     ;
 
     companion object {

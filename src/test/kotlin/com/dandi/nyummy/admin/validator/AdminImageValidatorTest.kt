@@ -21,18 +21,26 @@ class AdminImageValidatorTest {
     }
 
     @Test
-    fun `모든 용도에서 PNG만 받는다`() {
-        AdminImagePurpose.entries.forEach { purpose ->
-            adminImageValidator.validateImage(pngBytes, purpose)
+    fun `마이룸 아이템과 상점 배너는 WebP만 받는다`() {
+        listOf(AdminImagePurpose.ROOM_ITEM, AdminImagePurpose.SHOP_BANNER).forEach { purpose ->
+            adminImageValidator.validateImage(webpBytes, purpose)
             assertBusinessException(S3ErrorCode.UNSUPPORTED_CONTENT_TYPE) {
-                adminImageValidator.validateImage(webpBytes, purpose)
+                adminImageValidator.validateImage(pngBytes, purpose)
             }
         }
     }
 
     @Test
+    fun `음식 아이콘은 PNG만 받는다`() {
+        adminImageValidator.validateImage(pngBytes, AdminImagePurpose.ICON)
+        assertBusinessException(S3ErrorCode.UNSUPPORTED_CONTENT_TYPE) {
+            adminImageValidator.validateImage(webpBytes, AdminImagePurpose.ICON)
+        }
+    }
+
+    @Test
     fun `비었거나 용도의 최대 크기를 넘으면 거부한다`() {
-        val oversizedBytes = pngBytes + ByteArray(AdminImagePurpose.ROOM_ITEM.maxFileSizeBytes.toInt())
+        val oversizedBytes = webpBytes + ByteArray(AdminImagePurpose.ROOM_ITEM.maxFileSizeBytes.toInt())
 
         listOf(ByteArray(0), oversizedBytes).forEach { bytes ->
             assertBusinessException(S3ErrorCode.FILE_SIZE_EXCEEDED) {

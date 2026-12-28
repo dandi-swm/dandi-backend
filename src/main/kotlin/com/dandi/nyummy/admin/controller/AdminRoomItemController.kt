@@ -43,7 +43,7 @@ class AdminRoomItemController(private val adminRoomItemService: AdminRoomItemSer
     @Operation(
         summary = "마이룸 아이템 목록 조회",
         description = "마이룸 아이템(상품)을 id 순서로 조회한다. 페이지를 나누지 않는다. price가 null이면 비매품(보상 전용)이다. " +
-            "imageUrl은 앱과 같은 규칙(CDN 주소 + /items/{itemId}.png)으로 만든 미리보기 주소다.",
+            "imageUrl은 앱과 같은 규칙(CDN 주소 + /items/{itemId}.webp)으로 만든 미리보기 주소다.",
     )
     @GetMapping
     fun getRoomItems(
@@ -52,7 +52,7 @@ class AdminRoomItemController(private val adminRoomItemService: AdminRoomItemSer
 
     @Operation(
         summary = "마이룸 아이템 만들기",
-        description = "마이룸 아이템(items + room_items)을 만들고 이미지를 S3 items/{itemId}.png에 올린다. 이미지는 PNG, 5MB 이하다. " +
+        description = "마이룸 아이템(items + room_items)을 만들고 이미지를 S3 items/{itemId}.webp에 올린다. 이미지는 WebP, 5MB 이하다. " +
             "이름은 앞뒤 공백을 다듬어 저장하고, 같은 이름의 아이템이 있으면 거절한다. price를 비우면 비매품(보상 전용)이다. " +
             "업로드에 실패하면 만든 행을 지운다. 만들어도 사용자에게 바로 보이지는 않는다(기본 지급·상점·보상에 넣어야 한다).",
     )
@@ -72,7 +72,7 @@ class AdminRoomItemController(private val adminRoomItemService: AdminRoomItemSer
         @PositiveOrZero
         price: Int?,
         @Parameter(description = "카테고리") @RequestParam category: RoomItemCategory,
-        @Parameter(description = "PNG 이미지 (5MB 이하)") @RequestPart("image") image: MultipartFile,
+        @Parameter(description = "WebP 이미지 (5MB 이하)") @RequestPart("image") image: MultipartFile,
     ): ResponseEntity<AdminRoomItemResponse> {
         val response = adminRoomItemService.createRoomItem(name, price, category, image)
 
@@ -96,7 +96,7 @@ class AdminRoomItemController(private val adminRoomItemService: AdminRoomItemSer
 
     @Operation(
         summary = "마이룸 아이템 이미지 교체",
-        description = "S3 items/{itemId}.png를 새 이미지로 덮어쓰고 CDN 캐시를 버린다. 이미지는 PNG, 5MB 이하다. " +
+        description = "S3 items/{itemId}.webp를 새 이미지로 덮어쓰고 CDN 캐시를 버린다. 이미지는 WebP, 5MB 이하다. " +
             "DB와 imageUrl은 바뀌지 않는다. CDN 반영은 보통 수 초~수 분, 이미 받아 둔 앱 기기는 최대 1시간 뒤 바뀐다. " +
             "기본 지급 아이템을 바꾸면 그 아이템을 가진 모든 사용자의 방이 바뀐다. " +
             "CDN 무효화에 실패하면(api.cdn.invalidationFailed) 이미지는 이미 바뀐 상태이므로 같은 파일로 다시 교체한다.",
@@ -109,6 +109,6 @@ class AdminRoomItemController(private val adminRoomItemService: AdminRoomItemSer
     @PutMapping("/{itemId}/image", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
     fun updateRoomItemImage(
         @Parameter(description = "아이템 ID") @PathVariable("itemId") itemId: Long,
-        @Parameter(description = "PNG 이미지 (5MB 이하)") @RequestPart("image") image: MultipartFile,
+        @Parameter(description = "WebP 이미지 (5MB 이하)") @RequestPart("image") image: MultipartFile,
     ): AdminRoomItemResponse = adminRoomItemService.updateRoomItemImage(itemId, image)
 }

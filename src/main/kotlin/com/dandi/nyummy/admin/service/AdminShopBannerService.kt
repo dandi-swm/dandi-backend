@@ -28,7 +28,7 @@ import org.springframework.web.multipart.MultipartFile
 /**
  * 어드민의 상점 배너 관리. 배너는 shop_banners에 있고, 추천 탭 맨 위에서 프로모션 하나를 알린다.
  *
- * 이미지는 올릴 때마다 `shop-banners/{임의 이름}.png` 새 키에 두고 그 키를 저장한다([AdminImagePurpose.SHOP_BANNER]).
+ * 이미지는 올릴 때마다 `shop-banners/{임의 이름}.webp` 새 키에 두고 그 키를 저장한다([AdminImagePurpose.SHOP_BANNER]).
  * 지우지 않고, 내릴 때는 종료 시각을 지금으로 바꾼다.
  */
 @Service
@@ -64,7 +64,7 @@ class AdminShopBannerService(
      * 설명이 비었으면 설명 색도 저장하지 않는다.
      *
      * @throws BusinessException [S3ErrorCode.FILE_SIZE_EXCEEDED] 비었거나 5MB를 넘을 경우
-     * @throws BusinessException [S3ErrorCode.UNSUPPORTED_CONTENT_TYPE] PNG가 아닐 경우
+     * @throws BusinessException [S3ErrorCode.UNSUPPORTED_CONTENT_TYPE] WebP가 아닐 경우
      * @throws BusinessException [CommonErrorCode.INVALID_INPUT_VALUE] 종료 시각이 시작 시각보다 앞인 경우
      * @throws BusinessException [AdminErrorCode.PROMOTION_NOT_FOUND] 프로모션이 없는 경우
      * @throws BusinessException [S3ErrorCode.OBJECT_UPLOAD_FAILED] S3 업로드에 실패한 경우(아무것도 만들지 않음)
@@ -128,7 +128,7 @@ class AdminShopBannerService(
      *
      * @throws BusinessException [AdminErrorCode.SHOP_BANNER_NOT_FOUND] 배너가 없는 경우
      * @throws BusinessException [S3ErrorCode.FILE_SIZE_EXCEEDED] 비었거나 5MB를 넘을 경우
-     * @throws BusinessException [S3ErrorCode.UNSUPPORTED_CONTENT_TYPE] PNG가 아닐 경우
+     * @throws BusinessException [S3ErrorCode.UNSUPPORTED_CONTENT_TYPE] WebP가 아닐 경우
      * @throws BusinessException [S3ErrorCode.OBJECT_UPLOAD_FAILED] S3 업로드에 실패한 경우(아무것도 바뀌지 않음)
      */
     fun updateShopBannerImage(adminId: Long, bannerId: Long, image: MultipartFile): AdminShopBannerResponse {

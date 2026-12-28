@@ -116,7 +116,7 @@ class AdminPromotionServiceTest {
         val response = adminPromotionService.createPromotion(createRequest(productIds = listOf(101, 102)))
 
         assertEquals(listOf(650 to 455, 333 to 233), response.products.map { it.listPrice to it.purchasePrice })
-        assertEquals("https://cdn.test.com/items/11.png", response.products[0].imageUrl)
+        assertEquals("https://cdn.test.com/items/11.webp", response.products[0].imageUrl)
     }
 
     @Test
