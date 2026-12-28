@@ -75,7 +75,7 @@ class AdminShopBannerService(
         image: MultipartFile,
     ): AdminShopBannerResponse {
         val bytes = image.bytes
-        adminImageValidator.validateImage(bytes, IMAGE_PURPOSE.maxFileSizeBytes)
+        adminImageValidator.validateImage(bytes, IMAGE_PURPOSE)
         ShopBanner.validatePeriod(request.startsAt, request.endsAt)
         val promotion = getPromotion(request.promotionId)
 
@@ -135,7 +135,7 @@ class AdminShopBannerService(
         val shopBanner = getShopBanner(bannerId)
 
         val bytes = image.bytes
-        adminImageValidator.validateImage(bytes, IMAGE_PURPOSE.maxFileSizeBytes)
+        adminImageValidator.validateImage(bytes, IMAGE_PURPOSE)
 
         shopBanner.updateImageKey(uploadImage(bytes))
         shopBanner.updateAdminId(adminId)
@@ -156,7 +156,7 @@ class AdminShopBannerService(
             s3StorageClient.uploadObject(
                 imageKey,
                 bytes,
-                AdminImagePurpose.CONTENT_TYPE,
+                IMAGE_PURPOSE.contentType,
                 AdminImagePurpose.CACHE_CONTROL,
             )
         }

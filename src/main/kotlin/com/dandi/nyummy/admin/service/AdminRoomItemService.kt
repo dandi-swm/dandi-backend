@@ -80,7 +80,7 @@ class AdminRoomItemService(
         image: MultipartFile,
     ): AdminRoomItemResponse {
         val bytes = image.bytes
-        adminImageValidator.validateImage(bytes, IMAGE_PURPOSE.maxFileSizeBytes)
+        adminImageValidator.validateImage(bytes, IMAGE_PURPOSE)
 
         val roomItem = adminRoomItemTransactionService.createRoomItem(name.trim(), price, category)
 
@@ -89,7 +89,7 @@ class AdminRoomItemService(
                 s3StorageClient.uploadObject(
                     IMAGE_PURPOSE.createObjectKey(roomItem.itemId),
                     bytes,
-                    AdminImagePurpose.CONTENT_TYPE,
+                    IMAGE_PURPOSE.contentType,
                     AdminImagePurpose.CACHE_CONTROL,
                 )
             }
@@ -145,14 +145,14 @@ class AdminRoomItemService(
         val (roomItem, item) = getRoomItemAndItem(itemId)
 
         val bytes = image.bytes
-        adminImageValidator.validateImage(bytes, IMAGE_PURPOSE.maxFileSizeBytes)
+        adminImageValidator.validateImage(bytes, IMAGE_PURPOSE)
 
         val objectKey = IMAGE_PURPOSE.createObjectKey(itemId)
         runBlocking {
             s3StorageClient.uploadObject(
                 objectKey,
                 bytes,
-                AdminImagePurpose.CONTENT_TYPE,
+                IMAGE_PURPOSE.contentType,
                 AdminImagePurpose.CACHE_CONTROL,
             )
             cdnClient.createInvalidation(listOf("/$objectKey"))
