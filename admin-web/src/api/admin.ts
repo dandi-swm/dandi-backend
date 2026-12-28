@@ -115,7 +115,7 @@ export const ROOM_ITEM_CATEGORY_LABELS: Record<RoomItemCategory, string> = {
 
 /**
  * 마이룸 아이템(상품). price가 null이면 상점에서 팔지 않는 아이템(보상 전용)이다.
- * imageUrl은 앱과 같은 규칙(CDN 주소 + /items/{itemId}.png)의 미리보기 주소다.
+ * imageUrl은 앱과 같은 규칙(CDN 주소 + /items/{itemId}.webp)의 미리보기 주소다.
  */
 export type AdminRoomItem = {
   itemId: number;
@@ -222,7 +222,7 @@ export function updateRoomItemImage(itemId: number, image: File) {
   return request<AdminRoomItem>(`${PREFIX}/room-items/${itemId}/image`, { method: "PUT", body });
 }
 
-/** 상품의 구성품. imageUrl은 앱과 같은 규칙(CDN 주소 + /items/{itemId}.png)의 미리보기 주소다. */
+/** 상품의 구성품. imageUrl은 앱과 같은 규칙(CDN 주소 + /items/{itemId}.webp)의 미리보기 주소다. */
 export type AdminProductItem = { itemId: number; name: string; listPrice: number; imageUrl: string };
 
 /**
