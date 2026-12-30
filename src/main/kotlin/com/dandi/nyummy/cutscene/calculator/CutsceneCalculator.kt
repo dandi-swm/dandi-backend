@@ -18,8 +18,8 @@ private const val PERCENT = 100
  * 어느 단계든 편마다 붙은 요일·시각 조건에 맞는 편만 후보로 둔다.
  *
  * @param bundles 묶음 순서대로의 전체 목록
- * @param hour 뽑는 기준이 되는 시(0~23, Asia/Seoul)
- * @param dayOfWeek 뽑는 기준이 되는 요일(Asia/Seoul)
+ * @param hour 뽑는 기준이 되는 시(0~23, 사용자 시간대)
+ * @param dayOfWeek 뽑는 기준이 되는 요일(사용자 시간대)
  * @throws IllegalStateException 기본 묶음이 하나가 아니거나 고를 컷신이 없는 경우(목록 데이터 오류)
  */
 fun pickCutscene(bundles: List<CutsceneBundleResult>, hour: Int, dayOfWeek: DayOfWeek, random: Random): CutsceneResult {
