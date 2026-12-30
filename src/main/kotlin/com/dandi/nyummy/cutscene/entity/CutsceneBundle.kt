@@ -10,11 +10,13 @@ import org.hibernate.type.SqlTypes
 /**
  * 컷신 묶음과 그 묶음을 뽑는 조건. 행은 마이그레이션으로만 넣는다.
  *
- * 시각은 Asia/Seoul의 시(0~23)이고 [[startHour], [endHour]) 반개구간이다. [endHour]가 [startHour]보다 작으면 자정을 넘는다.
+ * 시각은 사용자 시간대의 시(0~23)이고 [[startHour], [endHour]) 반개구간이다. [endHour]가 [startHour]보다 작으면 자정을 넘는다.
  *
  * @property id 묶음 id(`EVERYDAY`, `RARE` 등). 앱과 주고받는 값이다
  * @property name 관리용 한국어 이름
- * @property pickRate 시간대 묶음보다 먼저 이 확률(0~100)로 뽑는다. null이면 확률로 뽑는 묶음이 아니다
+ * @property pickRate 시간대 묶음보다 먼저 이 확률(0~100)로 뽑는다(희귀 10, 요일 20).
+ *   평소, 아침, 점심, 저녁, 야식은 확률을 따지지 않아 null이다.
+ *   확률 묶음이 뽑히지 않으면 식사를 기록한 시각으로 묶음을 정한다(예: 아침 8시는 아침, 맞는 시간대가 없으면 평소).
  * @property isEverydayMixed 이 시간대에 기본 묶음과 섞어 고른다
  * @property rewardCoinQuantity 묶음을 다 모으면 주는 코인
  * @property lockedDescription 아직 못 만난 칸에 보여 줄 한국어(원본 언어) 안내 글
