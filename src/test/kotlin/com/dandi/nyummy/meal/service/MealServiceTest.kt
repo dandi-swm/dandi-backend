@@ -66,6 +66,7 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -328,6 +329,15 @@ class MealServiceTest {
     }
 
     @Test
+    fun `v2로 기록한 식사는 컷신을 받을 수 있는 식사로 저장한다`() {
+        givenMealV2(MealRecognitionOutcome.Recognized(recognition))
+
+        mealService.createMealV2(userId, request, Language.KO)
+
+        assertTrue(savedMeal.captured.isCutsceneEligible)
+    }
+
+    @Test
     fun `음식이 아니면 FAILED이고 이름은 빈 문자열이며 음식 줄은 없다`() {
         givenMealV2(MealRecognitionOutcome.NotFood)
 
@@ -482,6 +492,26 @@ class MealServiceTest {
                 itemIds = listOf(2L, 3L),
             )
         }
+    }
+
+    @Test
+    fun `튜토리얼 식사를 만들면 기본 컷신을 도감에 남긴다`() {
+        givenProfile()
+
+        mealService.createTutorialMeal(userId, Language.KO)
+
+        verify(exactly = 1) { cutsceneService.createTutorialUserCutscene(userId) }
+    }
+
+    @Test
+    fun `이미 튜토리얼을 완료했으면 기본 컷신을 도감에 남기지 않는다`() {
+        givenProfile(tutorialCompletedAt = now.minus(Duration.ofDays(1)))
+
+        assertBusinessException(MealErrorCode.TUTORIAL_ALREADY_COMPLETED) {
+            mealService.createTutorialMeal(userId, Language.KO)
+        }
+
+        verify(exactly = 0) { cutsceneService.createTutorialUserCutscene(any()) }
     }
 
     @Test
@@ -858,12 +888,13 @@ class MealServiceTest {
 
     // getMealV2
 
-    private fun createMealV2(status: MealStatus, ownerId: Long = userId) = Meal(
+    private fun createMealV2(status: MealStatus, ownerId: Long = userId, isCutsceneEligible: Boolean = false) = Meal(
         status = status,
         imageKey = imageKey,
         mealAt = now,
         userId = ownerId,
         analysisVersion = MealAnalysisVersion.V2,
+        isCutsceneEligible = isCutsceneEligible,
     )
 
     private fun givenMeal(meal: Meal, canCreateAnalysisFeedback: Boolean = false) {
@@ -942,6 +973,18 @@ class MealServiceTest {
         assertNull(response.catComment)
         assertEquals(listOf("불고기", "잡곡밥"), response.foods?.map { it.name })
         assertTrue(response.foods.orEmpty().all { it.nutrition == null && it.iconId == null })
+    }
+
+    @Test
+    fun `v2 단건은 컷신을 받을 수 있는 식사면 canClaimCutscene이 true이고 받은 뒤에는 false다`() {
+        val meal = createMealV2(MealStatus.COMPLETED, isCutsceneEligible = true)
+        givenMeal(meal)
+        every { mealFoodService.getMealFoods(meal.id) } returns emptyList()
+
+        assertTrue(mealService.getMealV2(userId, mealId).canClaimCutscene)
+
+        meal.updateCutsceneId(1L)
+        assertFalse(mealService.getMealV2(userId, mealId).canClaimCutscene)
     }
 
     @Test

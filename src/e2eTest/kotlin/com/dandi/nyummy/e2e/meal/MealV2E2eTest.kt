@@ -8,6 +8,7 @@ import io.restassured.module.kotlin.extensions.Given
 import io.restassured.module.kotlin.extensions.Then
 import io.restassured.module.kotlin.extensions.When
 import io.restassured.path.json.JsonPath
+import io.restassured.response.Response
 import org.hamcrest.Matchers.emptyString
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.hasItems
@@ -27,6 +28,7 @@ import kotlin.test.assertTrue
  *
  * 하루 기록 횟수에 상한이 있어 식사는 한 번만 만들고, 그 식사 하나로 기록부터 취소까지 이어서 본다.
  * 식사를 만들므로 prod에서 도는 @Smoke는 붙이지 않는다.
+ * 받은 컷신을 도감에서 지우는 API가 없어 고정 계정의 도감에는 받은 컷신이 남는다.
  */
 class MealV2E2eTest {
 
@@ -184,6 +186,15 @@ class MealV2E2eTest {
                 body("code", equalTo("api.meal.mealFoodsNotUpdatable"))
             }
 
+            // 음식 목록을 아직 보내지 않은(CONFIRMING) 식사로 컷신 받기를 호출해, 409로 거부되고 도감이 그대로인지 확인한다.
+            assertFalse(getMeal(mealId).getBoolean("canClaimCutscene"), "확인을 기다리는 식사로 컷신을 받을 수 있다고 나옵니다")
+            val collectionBefore = getCutsceneCollection()
+            postMealCutscene(mealId) Then {
+                statusCode(409)
+                body("code", equalTo("api.cutscene.notClaimable"))
+            }
+            assertEquals(collectionBefore, getCutsceneCollection(), "거부된 컷신 받기가 도감을 바꿨습니다")
+
             // 거부된 요청들이 음식 줄과 상태를 바꾸지 않았는지 본다. 4xx가 와도 저장이 먼저 일어났을 수 있다.
             val untouchedMeal = getMeal(mealId)
             assertEquals("CONFIRMING", untouchedMeal.getString("status"))
@@ -197,6 +208,16 @@ class MealV2E2eTest {
                 recognizedFoods.drop(1).map { convertFoodBody(it) - "portion" } +
                 mapOf("mealFoodId" to null, "name" to ADDED_FOOD_NAME)
             assertEquals("WAITING", updateMealFoods(mealId, sentFoods))
+
+            // 음식 목록을 보낸 뒤에는 영양 계산이 끝나지 않아도 컷신을 받을 수 있고, 남의 식사로는 받을 수 없다.
+            // 받은 컷신이 도감에 남았는지 확인한다.
+            assertTrue(getMeal(mealId).getBoolean("canClaimCutscene"), "음식 목록을 보낸 식사로 컷신을 받을 수 없다고 나옵니다")
+            postMealCutscene(mealId, AuthFixture.otherAccessToken) Then {
+                statusCode(403)
+                body("code", equalTo("api.auth.forbidden"))
+            }
+            val claimedCutscene = claimMealCutscene(mealId)
+            assertCutsceneCollected(claimedCutscene, collectionBefore)
 
             // 10. 영양 계산이 끝난다.
             assertEquals(
@@ -233,6 +254,15 @@ class MealV2E2eTest {
                 !catComment.isNullOrBlank() && catComment.length <= 255,
                 "계산이 끝났는데 고양이 코멘트가 없거나 너무 깁니다: $catComment",
             )
+
+            // 같은 식사로 다시 받으면 처음 받은 컷신을 주고, 도감은 바뀌지 않는다.
+            assertFalse(completedMeal.getBoolean("canClaimCutscene"), "이미 컷신을 받은 식사로 또 받을 수 있다고 나옵니다")
+            val collectionAfterClaim = getCutsceneCollection()
+            val reclaimedCutscene = claimMealCutscene(mealId)
+            listOf("cutsceneId", "bundleId", "isFirst").forEach { key ->
+                assertEquals(claimedCutscene[key], reclaimedCutscene[key], "다시 받은 컷신의 $key 값이 처음과 다릅니다")
+            }
+            assertEquals(collectionAfterClaim, getCutsceneCollection(), "같은 식사로 다시 받아 도감이 바뀌었습니다")
 
             // 11. 하루 목록에 V2 식사로 나오고 합계가 같다.
             val dailyMeal = getDailyMeals(today).single { (it["mealId"] as Number).toLong() == mealId }
@@ -528,9 +558,9 @@ class MealV2E2eTest {
 
     // 없는 식사는 v2의 어느 API로도 404다. 식사가 없으므로 고치거나 지우거나 분석을 다시 시작하는 일이 생기지 않는다.
     @Test
-    fun `없는 식사는 v2 경로로 조회하거나 고치거나 지우거나 재분석하거나 평가할 수 없다`() {
+    fun `없는 식사는 v2 경로로 조회하거나 고치거나 지우거나 재분석하거나 평가하거나 컷신을 받을 수 없다`() {
         val validFoods = mapOf("foods" to listOf(mapOf("mealFoodId" to null, "name" to "밥", "portion" to 1.0)))
-        val requests = listOf<() -> io.restassured.response.Response>(
+        val requests = listOf<() -> Response>(
             { Given { spec(RequestSpecs.createAuthorizedSpec()) } When { get("/api/v2/meals/$NOT_EXISTING_MEAL_ID") } },
             {
                 Given { spec(RequestSpecs.createAuthorizedSpec()) } When {
@@ -570,6 +600,7 @@ class MealV2E2eTest {
                     body(mapOf("rating" to 4.5))
                 } When { post("/api/v2/meals/$NOT_EXISTING_MEAL_ID/analysis/feedback") }
             },
+            { postMealCutscene(NOT_EXISTING_MEAL_ID) },
         )
 
         requests.forEach { request ->
@@ -651,7 +682,7 @@ class MealV2E2eTest {
             "keySet()",
             hasItems(
                 "mealId", "analysisVersion", "name", "mealAt", "status", "nutrition",
-                "imageUrl", "canCreateAnalysisFeedback", "catComment", "iconId", "foods",
+                "imageUrl", "canCreateAnalysisFeedback", "catComment", "iconId", "foods", "canClaimCutscene",
             ),
         )
     } Extract {
@@ -705,6 +736,58 @@ class MealV2E2eTest {
             body(emptyString())
         }
     }
+
+    private fun postMealCutscene(mealId: Long, accessToken: String = AuthFixture.accessToken): Response = Given {
+        spec(RequestSpecs.createAuthorizedSpec(accessToken))
+    } When {
+        post("/api/v2/meals/$mealId/cutscene")
+    }
+
+    private fun claimMealCutscene(mealId: Long): Map<String, Any?> = postMealCutscene(mealId) Then {
+        statusCode(200)
+        body(
+            "keySet()",
+            hasItems(
+                "cutsceneId",
+                "bundleId",
+                "isFirst",
+                "isBundleCompleted",
+                "bundleCollectedCount",
+                "bundleTotalCount",
+                "collectedCount",
+                "totalCount",
+            ),
+        )
+    } Extract {
+        path("")
+    }
+
+    private fun getCutsceneCollection(): Map<String, Any?> = Given {
+        spec(RequestSpecs.createAuthorizedSpec())
+    } When {
+        get("/api/v1/cutscene-collection")
+    } Then {
+        statusCode(200)
+    } Extract {
+        path("")
+    }
+
+    // 받은 컷신이 도감에 있고, 처음 만났는지(isFirst)와 모은 수가 도감과 맞는지 확인한다.
+    private fun assertCutsceneCollected(claimedCutscene: Map<String, Any?>, collectionBefore: Map<String, Any?>) {
+        val cutsceneId = claimedCutscene["cutsceneId"]
+        val before = findCutscene(collectionBefore, cutsceneId)
+        val collection = getCutsceneCollection()
+        val after = findCutscene(collection, cutsceneId)
+        assertEquals(before["isCollected"] == false, claimedCutscene["isFirst"], "처음 만났는지가 받기 전 도감과 다릅니다")
+        assertEquals(true, after["isCollected"], "받은 컷신이 도감에 없습니다")
+        assertEquals(after["bundleId"], claimedCutscene["bundleId"])
+        assertEquals(collection["collectedCount"], claimedCutscene["collectedCount"])
+        assertEquals(collection["totalCount"], claimedCutscene["totalCount"])
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun findCutscene(collection: Map<String, Any?>, cutsceneId: Any?): Map<String, Any?> =
+        (collection["cutscenes"] as List<Map<String, Any?>>).single { it["cutsceneId"] == cutsceneId }
 
     // 식사 합계는 줄 영양의 합이다. 합계는 소수로 더한 뒤 한 번 반올림하므로 줄마다 1까지 차이 날 수 있다.
     private fun assertCaloryTotal(meal: JsonPath) {
