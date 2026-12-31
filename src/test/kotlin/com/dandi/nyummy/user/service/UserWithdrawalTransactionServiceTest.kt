@@ -70,6 +70,21 @@ class UserWithdrawalTransactionServiceTest {
     }
 
     @Test
+    fun `탈퇴하면 만난 컷신과 묶음 보상 기록을 지운다`() {
+        every { userRepository.findById(userId) } returns Optional.of(User(provider = AuthProvider.EMAIL))
+        every { profileRepository.findProfileByUserId(userId) } returns Profile(userId = userId)
+        every { refreshTokenRepository.deleteByUserId(any()) } just runs
+        every { deviceTokenRepository.deleteByUserId(userId) } just runs
+        every { inquiryRepository.deleteByUserId(userId) } returns 0
+        every { pushHistoryRepository.deleteByUserId(userId) } returns 0
+
+        userWithdrawalTransactionService.withdrawUser(userId)
+
+        verify(exactly = 1) { userCutsceneRepository.deleteByUserId(userId) }
+        verify(exactly = 1) { cutsceneBundleRewardRepository.deleteByUserId(userId) }
+    }
+
+    @Test
     fun `이미 탈퇴한 사용자면 거부하고 전송 내역을 지우지 않는다`() {
         val user = User(provider = AuthProvider.EMAIL).apply { withdraw(now) }
         every { userRepository.findById(userId) } returns Optional.of(user)
