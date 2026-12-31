@@ -101,6 +101,6 @@ data class AdminProductResponse(
 )
 
 /**
- * @property imageUrl 앱과 같은 규칙(CDN 주소 + `/items/{itemId}.png`)으로 만든 미리보기 URL
+ * @property imageUrl 앱과 같은 규칙(CDN 주소 + `/items/{itemId}.webp`)으로 만든 미리보기 URL
  */
 data class AdminProductItemResponse(val itemId: Long, val name: String, val listPrice: Int, val imageUrl: String)

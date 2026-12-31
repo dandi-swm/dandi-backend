@@ -39,7 +39,7 @@ class MailController(private val mailService: MailService) {
             "hasNext가 false면 마지막 묶음이며 nextCursor는 null이다. " +
             "만료된 우편은 받은 우편이어도 포함하지 않으며, expiresAt이 null이면 만료되지 않는 우편이다. " +
             "이미지 URL은 내려주지 않으며, 앱이 https://cdn.nyummy.co.kr/ 뒤에 경로를 붙여 조립한다. " +
-            "category로 경로를 고르고 imageId를 붙인다. ITEM은 아이템 id로 items/{imageId}.png, " +
+            "category로 경로를 고르고 imageId를 붙인다. ITEM은 아이템 id로 items/{imageId}.webp, " +
             "REWARD_BOX는 상자 번호(1 브론즈, 2 실버, 3 골드)로 reward-boxes/{imageId}.png, " +
             "COIN은 코인 이미지 번호(지금은 1)로 coins/{imageId}.png다.",
     )
@@ -60,7 +60,7 @@ class MailController(private val mailService: MailService) {
             "응답 구조는 우편 종류와 관계없이 같으며, 해당하는 값이 없으면 coin 또는 items가 null이다. " +
             "보상 상자는 들어 있던 코인과 아이템이 그대로 담기고, rewardBox에 상자 번호와 열기 애니메이션 URL(animationUrl)이 담긴다. " +
             "animationUrl은 아직 null이다. 코인·아이템 우편이면 rewardBox는 null이다. " +
-            "이미지는 목록과 같이 imageId로 조립한다. coin은 coins/{imageId}.png, items는 items/{imageId}.png, " +
+            "이미지는 목록과 같이 imageId로 조립한다. coin은 coins/{imageId}.png, items는 items/{imageId}.webp, " +
             "rewardBox는 reward-boxes/{imageId}.png다. " +
             "items는 같은 아이템을 하나로 합쳐 quantity에 개수를 더하고, 우편에 넣은 순서로 준다. " +
             "받은 아이템은 개수만큼 마이룸 보유 아이템으로 장착하지 않은 채 생긴다.",

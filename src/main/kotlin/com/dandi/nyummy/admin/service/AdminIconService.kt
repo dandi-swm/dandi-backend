@@ -74,7 +74,7 @@ class AdminIconService(
      */
     fun createIcon(name: String, image: MultipartFile): AdminIconResponse {
         val bytes = image.bytes
-        adminImageValidator.validateImage(bytes, IMAGE_PURPOSE.maxFileSizeBytes)
+        adminImageValidator.validateImage(bytes, IMAGE_PURPOSE)
 
         val icon = adminIconTransactionService.createIcon(name.trim(), ::createImageUrl)
 
@@ -83,7 +83,7 @@ class AdminIconService(
                 s3StorageClient.uploadObject(
                     IMAGE_PURPOSE.createObjectKey(icon.id),
                     bytes,
-                    AdminImagePurpose.CONTENT_TYPE,
+                    IMAGE_PURPOSE.contentType,
                     AdminImagePurpose.CACHE_CONTROL,
                 )
             }
@@ -140,14 +140,14 @@ class AdminIconService(
             ?: throw BusinessException(AdminErrorCode.ICON_NOT_FOUND)
 
         val bytes = image.bytes
-        adminImageValidator.validateImage(bytes, IMAGE_PURPOSE.maxFileSizeBytes)
+        adminImageValidator.validateImage(bytes, IMAGE_PURPOSE)
 
         val objectKey = IMAGE_PURPOSE.createObjectKey(iconId)
         runBlocking {
             s3StorageClient.uploadObject(
                 objectKey,
                 bytes,
-                AdminImagePurpose.CONTENT_TYPE,
+                IMAGE_PURPOSE.contentType,
                 AdminImagePurpose.CACHE_CONTROL,
             )
             cdnClient.createInvalidation(listOf("/$objectKey"))

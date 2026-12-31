@@ -89,6 +89,7 @@ function CreateIconForm() {
 
       <ImagePicker
         file={image}
+        format="PNG"
         maxBytes={ICON_IMAGE_MAX_BYTES}
         onChange={(file) => {
           setImage(file);
@@ -191,7 +192,7 @@ function IconCard({ icon }: { icon: AdminIcon }) {
 
       {mode === "image" && (
         <div className="form">
-          <ImagePicker file={image} maxBytes={ICON_IMAGE_MAX_BYTES} onChange={setImage} />
+          <ImagePicker file={image} format="PNG" maxBytes={ICON_IMAGE_MAX_BYTES} onChange={setImage} />
           <div className="actions">
             <button
               type="button"

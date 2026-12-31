@@ -97,7 +97,7 @@ data class ShopItemsContentResponse(val items: List<ShopItemResponse>)
  * 상품 한 개. 추천 탭의 상품 칸, 상품 목록, 상품 상세, 장바구니가 같이 쓴다.
  *
  * @property productId 장바구니·구매에 쓰는 상품 id
- * @property itemId 그림 id. 앱이 `https://cdn.nyummy.co.kr/items/{itemId}.png`로 조립한다. 세트는 대표 아이템이다
+ * @property itemId 그림 id. 앱이 `https://cdn.nyummy.co.kr/items/{itemId}.webp`로 조립한다. 세트는 대표 아이템이다
  * @property price 가격 글자. 할인율, 코인 아이콘, 할인가, 취소선 원가까지 서버가 만든다
  * @property tag 카드당 하나. 한정 > 할인 > 신규 순서로 서버가 고른다
  * @property ownedCount 보유 개수 + 우편함에서 아직 받지 않은 구매분. 앱이 "n개 보유" 태그를 그린다

@@ -301,6 +301,7 @@ function CreateShopBannerForm({ promotions }: { promotions: AdminPromotion[] }) 
 
       <ImagePicker
         file={image}
+        format="WebP"
         maxBytes={SHOP_BANNER_IMAGE_MAX_BYTES}
         onChange={(file) => {
           setImage(file);
@@ -456,7 +457,7 @@ function ShopBannerCard({ banner, status }: { banner: AdminShopBanner; status: B
 
       {mode === "image" && (
         <div className="form">
-          <ImagePicker file={image} maxBytes={SHOP_BANNER_IMAGE_MAX_BYTES} onChange={setImage} />
+          <ImagePicker file={image} format="WebP" maxBytes={SHOP_BANNER_IMAGE_MAX_BYTES} onChange={setImage} />
           <div className="actions">
             <button
               type="button"

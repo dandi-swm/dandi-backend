@@ -26,7 +26,7 @@ const convertPrice = (value: string): number | null | undefined => {
 const formatPrice = (price: number | null) => (price === null ? "비매품" : `${price.toLocaleString()} 코인`);
 
 /**
- * 마이룸 아이템 관리. 만들면 items·room_items 행과 S3 items/{itemId}.png가 함께 생기고, 앱은 itemId로 CDN 주소를 조립한다.
+ * 마이룸 아이템 관리. 만들면 items·room_items 행과 S3 items/{itemId}.webp가 함께 생기고, 앱은 itemId로 CDN 주소를 조립한다.
  * 카테고리 필터는 주소(?category=)에 둬서 새로고침·뒤로 가기에도 유지된다.
  */
 export function RoomItemListPage() {
@@ -179,6 +179,7 @@ function CreateRoomItemForm({ defaultCategory }: { defaultCategory: RoomItemCate
 
       <ImagePicker
         file={image}
+        format="WebP"
         maxBytes={ROOM_ITEM_IMAGE_MAX_BYTES}
         onChange={(file) => {
           setImage(file);
@@ -303,7 +304,7 @@ function RoomItemCard({ roomItem }: { roomItem: AdminRoomItem }) {
       {mode === "image" && (
         <div className="form">
           <p className="notice">기본 지급 아이템을 바꾸면 그 아이템을 가진 모든 사용자의 방이 바뀌어요.</p>
-          <ImagePicker file={image} maxBytes={ROOM_ITEM_IMAGE_MAX_BYTES} onChange={setImage} />
+          <ImagePicker file={image} format="WebP" maxBytes={ROOM_ITEM_IMAGE_MAX_BYTES} onChange={setImage} />
           <div className="actions">
             <button
               type="button"

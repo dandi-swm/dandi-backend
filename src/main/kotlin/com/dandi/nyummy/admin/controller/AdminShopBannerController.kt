@@ -47,7 +47,7 @@ class AdminShopBannerController(private val adminShopBannerService: AdminShopBan
 
     @Operation(
         summary = "배너 만들기",
-        description = "multipart로 request(JSON)와 image(PNG, 5MB 이하)를 받는다. 이미지를 S3 shop-banners/{임의 이름}.png에 올린 뒤 " +
+        description = "multipart로 request(JSON)와 image(WebP, 5MB 이하)를 받는다. 이미지를 S3 shop-banners/{임의 이름}.webp에 올린 뒤 " +
             "배너를 만든다. 알리는 프로모션(promotionId)은 만든 뒤 바꿀 수 없다. 글자색은 SDUI 색 토큰(contentPrimary 등)이다. " +
             "설명이 비면 설명 색도 저장하지 않는다. 종료 시각이 시작 시각보다 앞이면 api.common.invalidInputValue로 거절한다.",
     )
@@ -59,7 +59,7 @@ class AdminShopBannerController(private val adminShopBannerService: AdminShopBan
     fun createShopBanner(
         @CurrentAdmin admin: AuthAdmin,
         @Valid @RequestPart("request") request: CreateShopBannerRequest,
-        @Parameter(description = "PNG 이미지 (5MB 이하)") @RequestPart("image") image: MultipartFile,
+        @Parameter(description = "WebP 이미지 (5MB 이하)") @RequestPart("image") image: MultipartFile,
     ): ResponseEntity<AdminShopBannerResponse> {
         val response = adminShopBannerService.createShopBanner(admin.adminId, request, image)
 
@@ -83,8 +83,8 @@ class AdminShopBannerController(private val adminShopBannerService: AdminShopBan
 
     @Operation(
         summary = "배너 이미지 교체",
-        description = "새 이미지를 S3 shop-banners/{임의 이름}.png 새 키에 올리고 배너가 그 키를 가리키게 한다. imageUrl이 바뀌므로 " +
-            "CDN 무효화 없이 다음 조회부터 새 이미지가 나간다. 이미지는 PNG, 5MB 이하다.",
+        description = "새 이미지를 S3 shop-banners/{임의 이름}.webp 새 키에 올리고 배너가 그 키를 가리키게 한다. imageUrl이 바뀌므로 " +
+            "CDN 무효화 없이 다음 조회부터 새 이미지가 나간다. 이미지는 WebP, 5MB 이하다.",
     )
     @ApiErrorCodes(
         admin = [AdminErrorCode.SHOP_BANNER_NOT_FOUND],
@@ -94,6 +94,6 @@ class AdminShopBannerController(private val adminShopBannerService: AdminShopBan
     fun updateShopBannerImage(
         @CurrentAdmin admin: AuthAdmin,
         @Parameter(description = "배너 ID") @PathVariable("bannerId") bannerId: Long,
-        @Parameter(description = "PNG 이미지 (5MB 이하)") @RequestPart("image") image: MultipartFile,
+        @Parameter(description = "WebP 이미지 (5MB 이하)") @RequestPart("image") image: MultipartFile,
     ): AdminShopBannerResponse = adminShopBannerService.updateShopBannerImage(admin.adminId, bannerId, image)
 }
