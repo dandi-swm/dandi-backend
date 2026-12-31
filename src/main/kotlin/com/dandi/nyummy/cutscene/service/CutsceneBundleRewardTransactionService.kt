@@ -11,7 +11,10 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 
 /**
- * 묶음 보상 지급 트랜잭션. 묶음과 완성 여부는 [CutsceneCollectionService]가 잠그기 전에 확인한다.
+ * 묶음 보상 지급 트랜잭션.
+ *
+ * [CutsceneCollectionService]가 잠그기 전에 묶음이 있는지 확인하고, 받은 기록이 없을 때만 다 모았는지 확인한다.
+ * 중복 지급은 코인 행을 잠근 뒤 받은 기록을 다시 확인해 막는다.
  */
 @Service
 class CutsceneBundleRewardTransactionService(

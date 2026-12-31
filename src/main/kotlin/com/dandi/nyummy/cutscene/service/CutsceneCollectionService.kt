@@ -1,5 +1,6 @@
 package com.dandi.nyummy.cutscene.service
 
+import com.dandi.nyummy.cutscene.dto.CutsceneBundleResult
 import com.dandi.nyummy.cutscene.dto.CutsceneBundleRewardResponse
 import com.dandi.nyummy.cutscene.dto.CutsceneCollectionResponse
 import com.dandi.nyummy.cutscene.mapper.toCutsceneCollectionBundleResponse
@@ -77,22 +78,22 @@ class CutsceneCollectionService(
     /**
      * 다 모은 묶음의 보상 코인을 준다.
      *
-     * 없는 묶음과 다 모으지 않은 묶음은 코인 행을 잠그기 전에 거절한다.
+     * 없는 묶음이나, 받은 기록이 없고 다 모으지 않은 묶음은 코인 행을 잠그기 전에 거절한다.
+     * 받은 기록이 있으면 다 모았는지 확인하지 않고 지급 트랜잭션을 그대로 부른다.
+     * 그래서 보상을 받은 뒤 묶음에 새 컷신이 추가돼도 다시 부르면 처음 받은 코인과 시각을 준다.
      * 만난 컷신은 늘기만 하므로 잠금 밖에서 본 "다 모았다"는 잠금 뒤에도 그대로다.
      * 지급은 잠금을 첫 문장으로 잡아야 해서 별도 빈([CutsceneBundleRewardTransactionService])의 트랜잭션에서 한다.
      * 이 메서드에 트랜잭션을 두면 앞선 조회가 스냅샷을 먼저 만들어, 잠금 뒤에도 동시 요청이 남긴 받은 기록을 못 본다.
      *
      * @throws BusinessException [CutsceneErrorCode.BUNDLE_NOT_FOUND] 없는 묶음 id인 경우
-     * @throws BusinessException [CutsceneErrorCode.BUNDLE_NOT_COMPLETED] 그 묶음을 다 모으지 않은 경우
+     * @throws BusinessException [CutsceneErrorCode.BUNDLE_NOT_COMPLETED] 보상을 받은 기록이 없고 그 묶음을 다 모으지 않은 경우
      */
     fun claimCutsceneBundleReward(userId: Long, bundleId: String): CutsceneBundleRewardResponse {
         val bundle = cutsceneBundleService.getCutsceneBundles().find { it.id == bundleId }
             ?: throw BusinessException(CutsceneErrorCode.BUNDLE_NOT_FOUND)
 
-        val collectedIds = userCutsceneRepository.findAllByUserId(userId).map { it.cutsceneId }.toSet()
-        if (!bundle.cutscenes.all { it.id in collectedIds }) {
-            throw BusinessException(CutsceneErrorCode.BUNDLE_NOT_COMPLETED)
-        }
+        val isClaimed = cutsceneBundleRewardRepository.findByUserIdAndBundleId(userId, bundleId) != null
+        if (!isClaimed) validateBundleCompletion(userId, bundle)
 
         return cutsceneBundleRewardTransactionService.claimCutsceneBundleReward(
             userId = userId,
@@ -101,5 +102,12 @@ class CutsceneCollectionService(
             // 컬럼이 초 단위 TIMESTAMP라, 자르지 않으면 첫 응답과 다시 조회한 값이 다를 수 있다.
             claimedAt = Instant.now(clock).truncatedTo(ChronoUnit.SECONDS),
         )
+    }
+
+    private fun validateBundleCompletion(userId: Long, bundle: CutsceneBundleResult) {
+        val collectedIds = userCutsceneRepository.findAllByUserId(userId).map { it.cutsceneId }.toSet()
+        if (!bundle.cutscenes.all { it.id in collectedIds }) {
+            throw BusinessException(CutsceneErrorCode.BUNDLE_NOT_COMPLETED)
+        }
     }
 }
