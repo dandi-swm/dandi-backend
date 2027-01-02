@@ -5,6 +5,28 @@ import java.time.DayOfWeek
 import java.time.Instant
 
 /**
+ * 식사로 받은 컷신. 앱은 자기가 뽑지 않고 [cutsceneId]를 재생한다.
+ *
+ * 모은 수(~CollectedCount)는 이번 컷신까지 센다. 같은 식사로 다시 받으면 처음 받은 때의 수를 준다.
+ * 다만 그때 이미 가진 컷신이었으면 지금 수다. 전체 수(~TotalCount)는 늘 지금 목록의 수다.
+ *
+ * @property cutsceneId 이번에 재생할 컷신의 숫자 id. 앱이 모르는 id면 재생을 건너뛴다
+ * @property bundleId 그 컷신의 묶음
+ * @property isFirst 이번에 처음 만났다
+ * @property isBundleCompleted 이번에 처음 만나 그 묶음을 다 모았다
+ */
+data class MealCutsceneResponse(
+    val cutsceneId: Long,
+    val bundleId: String,
+    val isFirst: Boolean,
+    val isBundleCompleted: Boolean,
+    val bundleCollectedCount: Int,
+    val bundleTotalCount: Int,
+    val collectedCount: Int,
+    val totalCount: Int,
+)
+
+/**
  * 도감 조회 응답. 못 만난 컷신까지 모든 묶음과 컷신을 준다.
  *
  * @property hasNew 만났고 상세를 아직 열지 않은 컷신이 하나라도 있다

@@ -96,9 +96,10 @@ data class MealFoodResponse(
 )
 
 /**
- * v2 식사 단건 응답. v1 응답에 분석 버전과 음식 줄을 더했다.
+ * v2 식사 단건 응답. v1 응답에 분석 버전, 음식 줄, 컷신을 받을 수 있는지를 더했다.
  *
  * @property foods 음식 줄. V1 식사이거나 인식 전이면 null
+ * @property canClaimCutscene 지금 이 식사로 컷신을 새로 받을 수 있다. 이미 받았거나 받을 수 없는 식사는 false
  */
 data class MealV2Response(
     val mealId: Long,
@@ -112,6 +113,7 @@ data class MealV2Response(
     val catComment: String?,
     val iconId: Long?,
     val foods: List<MealFoodResponse>?,
+    val canClaimCutscene: Boolean,
 )
 
 data class DailyMealsV2Response(

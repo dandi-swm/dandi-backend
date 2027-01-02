@@ -1,5 +1,6 @@
 package com.dandi.nyummy.meal.service
 
+import com.dandi.nyummy.cutscene.service.CutsceneService
 import com.dandi.nyummy.exception.BusinessException
 import com.dandi.nyummy.exception.errorcode.AuthErrorCode
 import com.dandi.nyummy.exception.errorcode.CommonErrorCode
@@ -81,6 +82,7 @@ class MealService(
     private val mealFoodService: MealFoodService,
     private val random: Random,
     private val mailService: MailService,
+    private val cutsceneService: CutsceneService,
 ) {
 
     companion object {
@@ -573,6 +575,8 @@ class MealService(
      * 기록 조회·연속 기록·오늘 식사 현황·하루 시도 횟수에 들어가면 안 된다. 행을 만들고 조회마다 빼면
      * 앞으로 생길 조회도 매번 빼야 하므로, 프로필에 완료 시각만 남긴다.
      *
+     * 튜토리얼의 기본 컷신도 도감에 남긴다([CutsceneService.createTutorialUserCutscene]).
+     *
      * 보상은 골드 상자이고 만료되지 않는다. 상자에 든 아이템·코인은 설정(app.meal.tutorial-reward-box)에서 읽는다.
      * 가입 때 배경만 지급하므로, 나머지 기본 아이템은 이 상자를 받을 때 생긴다.
      *
@@ -603,6 +607,7 @@ class MealService(
             itemIds = mealProperties.tutorialRewardBox.itemIds,
             language = language,
         )
+        cutsceneService.createTutorialUserCutscene(userId)
     }
 
     /**
