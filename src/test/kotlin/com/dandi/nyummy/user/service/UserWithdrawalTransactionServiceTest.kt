@@ -2,6 +2,8 @@ package com.dandi.nyummy.user.service
 
 import com.dandi.nyummy.auth.enum.AuthProvider
 import com.dandi.nyummy.auth.repository.RefreshTokenRepository
+import com.dandi.nyummy.cutscene.repository.CutsceneBundleRewardRepository
+import com.dandi.nyummy.cutscene.repository.UserCutsceneRepository
 import com.dandi.nyummy.exception.BusinessException
 import com.dandi.nyummy.exception.errorcode.ErrorCode
 import com.dandi.nyummy.exception.errorcode.UserErrorCode
@@ -36,6 +38,10 @@ class UserWithdrawalTransactionServiceTest {
     private val deviceTokenRepository = mockk<DeviceTokenRepository>()
     private val inquiryRepository = mockk<InquiryRepository>()
     private val pushHistoryRepository = mockk<PushHistoryRepository>()
+    private val userCutsceneRepository = mockk<UserCutsceneRepository> { every { deleteByUserId(any()) } returns 0 }
+    private val cutsceneBundleRewardRepository = mockk<CutsceneBundleRewardRepository> {
+        every { deleteByUserId(any()) } returns 0
+    }
 
     private val userWithdrawalTransactionService = UserWithdrawalTransactionService(
         userRepository = userRepository,
@@ -45,6 +51,8 @@ class UserWithdrawalTransactionServiceTest {
         deviceTokenRepository = deviceTokenRepository,
         inquiryRepository = inquiryRepository,
         pushHistoryRepository = pushHistoryRepository,
+        userCutsceneRepository = userCutsceneRepository,
+        cutsceneBundleRewardRepository = cutsceneBundleRewardRepository,
     )
 
     @Test
@@ -59,6 +67,21 @@ class UserWithdrawalTransactionServiceTest {
         userWithdrawalTransactionService.withdrawUser(userId)
 
         verify(exactly = 1) { pushHistoryRepository.deleteByUserId(userId) }
+    }
+
+    @Test
+    fun `탈퇴하면 만난 컷신과 묶음 보상 기록을 지운다`() {
+        every { userRepository.findById(userId) } returns Optional.of(User(provider = AuthProvider.EMAIL))
+        every { profileRepository.findProfileByUserId(userId) } returns Profile(userId = userId)
+        every { refreshTokenRepository.deleteByUserId(any()) } just runs
+        every { deviceTokenRepository.deleteByUserId(userId) } just runs
+        every { inquiryRepository.deleteByUserId(userId) } returns 0
+        every { pushHistoryRepository.deleteByUserId(userId) } returns 0
+
+        userWithdrawalTransactionService.withdrawUser(userId)
+
+        verify(exactly = 1) { userCutsceneRepository.deleteByUserId(userId) }
+        verify(exactly = 1) { cutsceneBundleRewardRepository.deleteByUserId(userId) }
     }
 
     @Test
