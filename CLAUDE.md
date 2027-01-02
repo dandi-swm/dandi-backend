@@ -170,6 +170,12 @@
 - 고양이 코멘트 `CatComment`(`catComment`, `CatCommentClient`, Feedback·Message 금지 — Feedback은 분석 평가)
 - 탄단지가 칼로리에서 차지하는 비율 `CaloryShare`(Ratio·Rate 금지 — Rate는 0~100 정수 퍼센트), 목표 구성비보다 많은·부족한 영양소 `Excess`·`Lacking`(`CaloryShareBalanceResult`, Over·Under 금지)
 
+### 컷신
+
+- 식사로 받아 재생하는 짧은 장면 `Cutscene`(`cutsceneId`, 숫자 id), 컷신 묶음 `CutsceneBundle`(`bundleId`, 문자열 id, Group·Chapter·Set 금지)
+- 묶음을 시간대보다 먼저 뽑는 확률 `pickRate`(Rate 규칙의 0~100), 그 시간대에 평소 묶음과 섞어 고르는지 `isEverydayMixed`, 한 편만 나오는 요일 `daysOfWeek`
+- 아직 못 만난 칸의 안내 글 `lockedDescription`(Hint 금지 — `NutritionHint`와 겹친다)
+
 ### 스트릭
 
 - 연속 기록 `Streak`(`streakDays`, 패키지 streak) — 식사 기록 외의 연속 기록이 생겨도 이 단어를 쓴다
